@@ -51,6 +51,7 @@ import {
   OverviewItemLink,
 } from "../components/overview-item";
 import { HomeHero } from "@/features/experience/home-hero";
+import { IllustrationStory } from "@/features/experience/illustration-story";
 import { DataNotice } from "@/features/experience/data-notice";
 import type { PublicHomeData } from "@/features/public-data/types";
 
@@ -563,7 +564,7 @@ export function ProfileSheet({
     homeQuery.isError ||
     (!homeData && (initialError || homeQuery.fetchStatus === "paused"));
   return (
-    <div className="experience-home *:[[id]]:scroll-mt-24">
+    <IllustrationStory className="experience-home *:[[id]]:scroll-mt-24">
       <HomeHero content={content} settings={homeData?.settings} />
       {failed && (
         <DataNotice
@@ -618,6 +619,6 @@ export function ProfileSheet({
           </Link>
         </Button>
       </section>
-    </div>
+    </IllustrationStory>
   );
 }

@@ -1,0 +1,322 @@
+[
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "light",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(1019.05px, 403.5px, 0px) rotate(0deg) scale(0.803333) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "light",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.476,
+    "overflow": false,
+    "transform": "translate3d(965.792px, 322.775px, 0px) rotate(-0.928322deg) scale(1.2309) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "light",
+    "beat": "chapter",
+    "phase": "about",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(534.641px, 485.995px, 0px) rotate(1.75deg) scale(1.72425) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "light",
+    "beat": "closing",
+    "phase": "contact",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(919.335px, 470.551px, 0px) rotate(0deg) scale(1.72345) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(1019.05px, 403.5px, 0px) rotate(0deg) scale(0.803333) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.476,
+    "overflow": false,
+    "transform": "translate3d(965.792px, 322.775px, 0px) rotate(-0.928322deg) scale(1.2309) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "chapter",
+    "phase": "about",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(534.641px, 485.995px, 0px) rotate(1.75deg) scale(1.72425) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "closing",
+    "phase": "contact",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(919.335px, 470.551px, 0px) rotate(0deg) scale(1.72345) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "light",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(195px, 688.844px, 0px) rotate(0deg) scale(0.510833) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "light",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.499,
+    "overflow": false,
+    "transform": "translate3d(195.003px, 462.417px, 0px) rotate(-0.398604deg) scale(0.570776) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "light",
+    "beat": "chapter",
+    "phase": "about",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.279px, 745.43px, 0px) rotate(0.7deg) scale(0.631992) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "light",
+    "beat": "closing",
+    "phase": "contact",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.153px, 741.63px, 0px) rotate(0deg) scale(0.63809) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "dark",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(195px, 688.844px, 0px) rotate(0deg) scale(0.510833) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "dark",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.499,
+    "overflow": false,
+    "transform": "translate3d(195.003px, 462.417px, 0px) rotate(-0.398604deg) scale(0.570776) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "dark",
+    "beat": "chapter",
+    "phase": "about",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.279px, 745.43px, 0px) rotate(0.7deg) scale(0.631992) translate(-50%, -50%)"
+  },
+  {
+    "name": "home",
+    "width": 390,
+    "theme": "dark",
+    "beat": "closing",
+    "phase": "experience",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.208px, 743.3px, 0px) rotate(0.306874deg) scale(0.63541) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "light",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(1039.94px, 273.578px, 0px) rotate(0deg) scale(0.538594) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "light",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.36,
+    "overflow": false,
+    "transform": "translate3d(1000.43px, 270.087px, 0px) rotate(-0.516953deg) scale(0.888839) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "light",
+    "beat": "chapter",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(532.761px, 483.787px, 0px) rotate(1.5deg) scale(1.72404) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "light",
+    "beat": "closing",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(532.761px, 483.787px, 0px) rotate(1.5deg) scale(1.72404) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(1039.94px, 273.578px, 0px) rotate(0deg) scale(0.538594) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.36,
+    "overflow": false,
+    "transform": "translate3d(1000.43px, 270.087px, 0px) rotate(-0.516953deg) scale(0.888839) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "chapter",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(532.761px, 483.787px, 0px) rotate(1.5deg) scale(1.72404) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 1440,
+    "theme": "dark",
+    "beat": "closing",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(532.761px, 483.787px, 0px) rotate(1.5deg) scale(1.72404) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "light",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(195px, 562.125px, 0px) rotate(0deg) scale(0.510833) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "light",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.501,
+    "overflow": false,
+    "transform": "translate3d(195.012px, 463.852px, 0px) rotate(-0.351332deg) scale(0.571643) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "light",
+    "beat": "chapter",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.261px, 744.891px, 0px) rotate(0.6deg) scale(0.63285) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "light",
+    "beat": "closing",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.258px, 744.841px, 0px) rotate(0.583777deg) scale(0.632839) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "dark",
+    "beat": "opening",
+    "phase": "hero",
+    "progress": 0,
+    "overflow": false,
+    "transform": "translate3d(195px, 562.125px, 0px) rotate(0deg) scale(0.510833) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "dark",
+    "beat": "transition",
+    "phase": "transition",
+    "progress": 0.501,
+    "overflow": false,
+    "transform": "translate3d(195.012px, 463.852px, 0px) rotate(-0.351332deg) scale(0.571643) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "dark",
+    "beat": "chapter",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.261px, 744.891px, 0px) rotate(0.6deg) scale(0.63285) translate(-50%, -50%)"
+  },
+  {
+    "name": "blog",
+    "width": 390,
+    "theme": "dark",
+    "beat": "closing",
+    "phase": "notes",
+    "progress": 1,
+    "overflow": false,
+    "transform": "translate3d(195.258px, 744.841px, 0px) rotate(0.583777deg) scale(0.632839) translate(-50%, -50%)"
+  }
+]

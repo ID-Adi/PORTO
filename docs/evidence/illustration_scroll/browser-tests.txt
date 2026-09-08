@@ -1,0 +1,100 @@
+Production suite: 43 passed; one Chromium screenshot protocol failure.
+The affected 360px test passed on the targeted rerun below.
+
+
+Running 44 tests using 2 workers
+
+(node:417390) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+(node:417389) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✘   2 tests/browser/experience.spec.ts:7:5 › / readable at 360px (1.3s)
+(node:417639) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓   3 tests/browser/experience.spec.ts:7:5 › /blog readable at 360px (2.1s)
+  ✓   4 tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 360px (539ms)
+  ✓   5 tests/browser/experience.spec.ts:7:5 › / readable at 390px (535ms)
+  ✓   6 tests/browser/experience.spec.ts:7:5 › /blog readable at 390px (878ms)
+  ✓   7 tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 390px (443ms)
+  ✓   8 tests/browser/experience.spec.ts:7:5 › / readable at 768px (1.1s)
+  ✓   9 tests/browser/experience.spec.ts:7:5 › /blog readable at 768px (467ms)
+  ✓  10 tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 768px (387ms)
+  ✓  11 tests/browser/experience.spec.ts:7:5 › / readable at 1440px (1.4s)
+  ✓   1 tests/browser/illustration-story.spec.ts:4:3 › / anchors the enlarged illustration to the viewport bottom without clipping its sides (9.9s)
+  ✓  12 tests/browser/experience.spec.ts:7:5 › /blog readable at 1440px (640ms)
+  ✓  14 tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 1440px (788ms)
+  ✓  15 tests/browser/experience.spec.ts:49:1 › HTML remains readable without JavaScript (595ms)
+  ✓  16 tests/browser/experience.spec.ts:67:1 › article data saving never requests the scene renderer (435ms)
+  ✓  17 tests/browser/experience.spec.ts:100:1 › blog search, stored category, and cached return remain usable (513ms)
+  ✓  18 tests/browser/experience.spec.ts:127:1 › backend outage is not a missing article and cannot be cached (1.6s)
+  ✓  19 tests/browser/experience.spec.ts:146:1 › failed cover settles to an accessible fallback (205ms)
+  ✓  13 tests/browser/illustration-story.spec.ts:4:3 › /blog anchors the enlarged illustration to the viewport bottom without clipping its sides (4.9s)
+  ✓  21 tests/browser/illustration-story.spec.ts:41:1 › portrait becomes a background through continuous scroll and returns to the hero (1.3s)
+  ✓  20 tests/browser/experience.spec.ts:159:1 › live scene responds to controls, resize, theme and reduced motion (3.1s)
+  ✓  22 tests/browser/illustration-story.spec.ts:69:1 › home chapters change composition and settle after a direct anchor or resize (1.9s)
+  ✓  24 tests/browser/illustration-story.spec.ts:91:3 › / has a shorter touch transition and responds to reduced motion (1.4s)
+  ✓  25 tests/browser/illustration-story.spec.ts:91:3 › /blog has a shorter touch transition and responds to reduced motion (897ms)
+  ✓  23 tests/browser/experience.spec.ts:196:3 › renderer chunk abort never blocks content (3.0s)
+  ✓  26 tests/browser/illustration-story.spec.ts:114:1 › data saving skips the decorative source; offline and hidden tabs stop updates (627ms)
+  ✓  28 tests/browser/illustration-story.spec.ts:148:1 › blog recomputes its chapters after search changes and restores after navigation (1.0s)
+  ✓  27 tests/browser/experience.spec.ts:196:3 › renderer chunk delay never blocks content (9.0s)
+  ✓  29 tests/browser/experience.spec.ts:233:1 › an uncached category while offline shows recovery, not an empty list (234ms)
+  ✓  30 tests/browser/experience.spec.ts:248:1 › server deadline bounds unavailable content (2.5s)
+  ✓  31 tests/browser/experience.spec.ts:256:1 › slow 3G keeps the illustration and touch navigation available (4.3s)
+  ✓  32 tests/browser/experience.spec.ts:303:1 › lost graphics context returns to the permanent composition (2.6s)
+  ✓  33 tests/browser/experience.spec.ts:326:1 › unsupported WebGL stays useful (261ms)
+  ✓  34 tests/browser/experience.spec.ts:342:1 › late images stop shimmering, then still appear when delivered (8.5s)
+  ✓  35 tests/browser/experience.spec.ts:363:1 › article anchors, copy, preview and offline reading (1.1s)
+  ✓  36 tests/browser/experience.spec.ts:398:1 › cached article return avoids a redundant public request (1.8s)
+  ✓  37 tests/browser/experience.spec.ts:424:1 › transient failure retries once and preserves a valid empty result (1.6s)
+  ✓  38 tests/browser/experience.spec.ts:450:1 › share copies the article URL without leaving the page (449ms)
+  ✓  39 tests/browser/experience.spec.ts:468:1 › native anchors, reverse scroll, and history restoration remain usable (3.9s)
+  ✓  40 tests/browser/experience.spec.ts:525:3 › / uses an illustration without renderer requests or layer controls (2.0s)
+  ✓  41 tests/browser/experience.spec.ts:525:3 › /blog uses an illustration without renderer requests or layer controls (2.8s)
+  ✓  42 tests/browser/experience.spec.ts:554:1 › illustration tilt stops on pointer leave, reduced motion, mobile and offline (599ms)
+  ✓  43 tests/browser/experience.spec.ts:605:1 › illustration error preserves content and a cached reload restores the image (419ms)
+  ✓  44 tests/browser/experience.spec.ts:625:1 › illustration loading settles at eight seconds and accepts a late image (9.6s)
+
+
+  1) tests/browser/experience.spec.ts:7:5 › / readable at 360px ────────────────────────────────────
+
+    Error: page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot
+    Call log:
+      - taking page screenshot
+      - waiting for fonts to load...
+      - fonts loaded
+
+
+      29 |         ),
+      30 |       ).toBe(true);
+    > 31 |       await page.screenshot({
+         |                  ^
+      32 |         path: `/tmp/porto-experience-${width}-${route.replaceAll("/", "_") || "home"}.png`,
+      33 |       });
+      34 |       await page.getByRole("button", { name: "Switch to dark theme" }).click();
+        at /home/adi/Documents/PORTO/frontend/tests/browser/experience.spec.ts:31:18
+
+    Error Context: ../../../../../tmp/porto-experience-tests/experience--readable-at-360px/error-context.md
+
+    attachment #2: trace (application/zip) ─────────────────────────────────────────────────────────
+    ../../../../../tmp/porto-experience-tests/experience--readable-at-360px/trace.zip
+    Usage:
+
+        pnpm exec playwright show-trace ../../../../../tmp/porto-experience-tests/experience--readable-at-360px/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+  1 failed
+    tests/browser/experience.spec.ts:7:5 › / readable at 360px ─────────────────────────────────────
+  43 passed (1.2m)
+
+Targeted rerun
+
+
+Running 1 test using 1 worker
+
+(node:425970) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+  ✓  1 tests/browser/experience.spec.ts:7:5 › / readable at 360px (1.7s)
+
+  1 passed (2.2s)

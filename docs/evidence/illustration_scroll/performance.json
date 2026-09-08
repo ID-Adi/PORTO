@@ -1,0 +1,46 @@
+{
+  "environment": {
+    "browser": "Chromium headless",
+    "viewport": [
+      390,
+      844
+    ],
+    "cpuThrottle": 4,
+    "latencyMs": 80,
+    "downloadBytesPerSecond": 500000,
+    "uploadBytesPerSecond": 125000,
+    "backend": "local fixture",
+    "samples": 1,
+    "comparison": "Illustration hero before section transitions; same configured profile, one lab sample per route",
+    "limitation": "Lab sample only; not field INP or evidence for physical GPU/battery performance"
+  },
+  "results": [
+    {
+      "path": "/",
+      "lcp": 980,
+      "cls": 0,
+      "interaction": 128,
+      "initialJsGzip": 397507,
+      "previousInitialJsGzip": 395113,
+      "initialJsDelta": 2394
+    },
+    {
+      "path": "/blog",
+      "lcp": 872,
+      "cls": 0,
+      "interaction": 80,
+      "initialJsGzip": 349372,
+      "previousInitialJsGzip": 347153,
+      "initialJsDelta": 2219
+    },
+    {
+      "path": "/blog/architecture-without-the-wait",
+      "lcp": 1172,
+      "cls": 0,
+      "interaction": 40,
+      "initialJsGzip": 457951,
+      "previousInitialJsGzip": 458097,
+      "initialJsDelta": -146
+    }
+  ]
+}

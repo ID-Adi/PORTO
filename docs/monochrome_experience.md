@@ -1,5 +1,7 @@
 # Monochrome Experience
 
+Pembaruan: Home dan daftar Blog kini memakai [Illustration Hero](illustration_hero.md). Deskripsi dan bukti 3D Home/Blog di bawah merupakan baseline sebelumnya; sculpture pada detail artikel tetap berlaku.
+
 Home, Blog, dan artikel memakai technical sculpture monochrome. Gambar konten tetap mempertahankan warna aslinya. Implementasi berada di `frontend/src/features/experience/`.
 
 ## Struktur

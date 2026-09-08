@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const base = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3102";
 const output = fileURLToPath(
-  new URL("../../../docs/evidence/monochrome_experience/", import.meta.url),
+  new URL("../../../docs/evidence/illustration_hero/", import.meta.url),
 );
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch({
@@ -32,17 +32,48 @@ for (const [name, path] of [
   });
   await page.goto(base + path);
   const scene = page.locator("[data-scene-state]");
-  await expect(scene).toHaveAttribute("data-scene-state", "ready");
-  await expect(scene).toHaveAttribute("data-scene-draw-calls", /^[1-9]\d*$/);
+  const isScene = (await scene.count()) > 0;
+  if (isScene) {
+    await expect(scene).toHaveAttribute("data-scene-state", "ready");
+    await expect(scene).toHaveAttribute("data-scene-draw-calls", /^[1-9]\d*$/);
+  } else {
+    await expect(page.locator(".illustration-portrait")).toHaveAttribute(
+      "data-image-state",
+      "loaded",
+    );
+  }
+  // Allow the short label scramble to settle before the opening capture.
+  await page.waitForTimeout(500);
   await page.screenshot({ path: `${output}/${name}-opening.png` });
-  await page.getByRole("button", { name: "Lihat lapisan" }).click();
+  if (isScene)
+    await page.getByRole("button", { name: "Lihat lapisan" }).click();
+  else {
+    const bounds = await page.locator(".illustration-hero").boundingBox();
+    await page.mouse.move(
+      bounds.x + bounds.width * 0.8,
+      bounds.y + bounds.height * 0.3,
+    );
+  }
   await page.waitForTimeout(650);
-  await page.screenshot({ path: `${output}/${name}-layers.png` });
-  const stats = await scene.evaluate((element) => ({
-    calls: Number(element.dataset.sceneDrawCalls),
-    triangles: Number(element.dataset.sceneTriangles),
-    canvasCount: document.querySelectorAll("canvas").length,
-  }));
+  await page.screenshot({ path: `${output}/${name}-interaction.png` });
+  const stats = isScene
+    ? await scene.evaluate((element) => ({
+        calls: Number(element.dataset.sceneDrawCalls),
+        triangles: Number(element.dataset.sceneTriangles),
+        canvasCount: document.querySelectorAll("canvas").length,
+      }))
+    : {
+        calls: 0,
+        triangles: 0,
+        canvasCount: await page.locator("canvas").count(),
+      };
+  let imageBytes = 0;
+  if (!isScene) {
+    const image = await page
+      .locator(".illustration-portrait img")
+      .evaluate((element) => element.currentSrc);
+    imageBytes = (await (await fetch(image)).arrayBuffer()).byteLength;
+  }
   const bundles = [];
   for (const url of chunks) {
     const response = await fetch(url);
@@ -54,6 +85,8 @@ for (const [name, path] of [
   }
   scenes.push({
     path,
+    visual: isScene ? "webgl" : "illustration",
+    imageBytes,
     ...stats,
     deferredGzip: bundles.reduce((sum, bundle) => sum + bundle.gzip, 0),
     bundles,
@@ -63,6 +96,17 @@ for (const [name, path] of [
   );
   await page.waitForTimeout(300);
   await page.screenshot({ path: `${output}/${name}-end.png` });
+  if (!isScene) {
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.getByRole("button", { name: "Switch to dark theme" }).click();
+    await page.screenshot({ path: `${output}/${name}-dark.png` });
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.getByRole("button", { name: "Switch to light theme" }).click();
+    await page.screenshot({
+      path: `${output}/${name}-mobile.png`,
+      fullPage: true,
+    });
+  }
   await context.close();
 }
 await writeFile(

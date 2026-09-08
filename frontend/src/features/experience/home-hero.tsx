@@ -7,7 +7,7 @@ import { PronounceButton } from "@/components/common/pronounce-button";
 import type { ProfilePageContent } from "@/types/content";
 import type { PublicSiteSettings } from "@/features/public-data/types";
 import { ProgressiveImage } from "./progressive-image";
-import { Sculpture } from "./sculpture";
+import { IllustrationHero } from "./illustration-hero";
 import { ScrambleLabel } from "./scramble-label";
 
 export function HomeHero({
@@ -65,7 +65,7 @@ export function HomeHero({
             )}
           </div>
         </div>
-        <Sculpture />
+        <IllustrationHero />
       </div>
       <div className="experience-hero-foot">
         <span>DESIGN WITH INTENT. BUILD WITH CARE.</span>

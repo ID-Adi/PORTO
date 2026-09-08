@@ -6,7 +6,8 @@ import { Calendar, Search, X } from "lucide-react";
 
 import { SiteShell } from "@/layout/site-shell";
 import { ProgressiveImage } from "@/features/experience/progressive-image";
-import { Sculpture } from "@/features/experience/sculpture";
+import { IllustrationHero } from "@/features/experience/illustration-hero";
+import { IllustrationStory } from "@/features/experience/illustration-story";
 import { ScrambleLabel } from "@/features/experience/scramble-label";
 import { DataNotice } from "@/features/experience/data-notice";
 import { Button } from "@/components/ui/button";
@@ -139,7 +140,7 @@ export function BlogPageClient({
 
   return (
     <SiteShell variant="experience">
-      <div className="page-frame experience-journal">
+      <IllustrationStory className="page-frame experience-journal" variant="journal">
         <header className="experience-journal-header">
           <div>
             <ScrambleLabel className="experience-kicker">
@@ -152,7 +153,7 @@ export function BlogPageClient({
             </h1>
             <p>{copy.description}</p>
           </div>
-          <Sculpture variant="journal" compact />
+          <IllustrationHero compact />
         </header>
         <div className="experience-journal-toolbar">
           <div
@@ -253,6 +254,7 @@ export function BlogPageClient({
                   return (
                     <article
                       key={post.id}
+                      data-story-beat={index === 0 ? "featured" : index % 2 ? "notes" : "archive"}
                       className={cn(
                         "experience-blog-card",
                         index === 0 && "experience-blog-featured",
@@ -317,7 +319,7 @@ export function BlogPageClient({
             </>
           )}
         </section>
-      </div>
+      </IllustrationStory>
       <MediaExpandModal
         open={!!preview}
         onOpenChange={(open) => {

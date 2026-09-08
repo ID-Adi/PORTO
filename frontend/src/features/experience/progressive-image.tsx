@@ -14,6 +14,7 @@ type ProgressiveImageProps = {
   priority?: boolean;
   aspectRatio?: string;
   avatar?: boolean;
+  optimized?: { width: number; height: number; sizes: string };
 };
 
 export function ProgressiveImage(props: ProgressiveImageProps) {
@@ -29,6 +30,7 @@ function ImageSurface({
   priority = false,
   aspectRatio,
   avatar = false,
+  optimized,
 }: ProgressiveImageProps) {
   const [state, setState] = useState(src ? "loading" : "empty");
   const ref = useRef<HTMLImageElement>(null);
@@ -73,15 +75,20 @@ function ImageSurface({
       {state === "loading" && (
         <Skeleton as="span" className="experience-shimmer" aria-hidden="true" />
       )}
-      {src && avatar ? (
+      {src && (avatar || optimized) ? (
         <Image
+          ref={ref}
           src={src}
           alt={alt}
-          width={96}
-          height={96}
-          sizes="58px"
+          aria-hidden={state === "error"}
+          width={optimized?.width ?? 96}
+          height={optimized?.height ?? 96}
+          sizes={optimized?.sizes ?? "58px"}
           priority={priority}
-          className="experience-image-content"
+          className={cn(
+            "experience-image-content",
+            fit === "contain" && "experience-image-contain",
+          )}
           onLoad={() => setState("loaded")}
           onError={() => setState("error")}
         />
