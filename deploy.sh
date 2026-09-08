@@ -23,6 +23,8 @@
 #   ./deploy.sh --skip-pull     # deploy ulang dari kode yang sudah ada (tanpa git fetch/reset)
 #   ./deploy.sh --skip-frontend # hanya redeploy backend, jangan sentuh frontend
 #   ./deploy.sh --skip-backend  # hanya redeploy frontend, jangan sentuh backend
+#   ./deploy.sh --preview       # contoh tampilan terminal, tanpa menjalankan deploy
+#   ./deploy.sh --no-color      # output tanpa ANSI (juga mendukung NO_COLOR)
 
 set -euo pipefail
 
@@ -50,6 +52,8 @@ DO_PULL=1
 DO_BACKEND=1
 DO_FRONTEND=1
 ASSUME_YES=0
+PREVIEW=0
+PLAIN_OUTPUT=0
 
 for arg in "$@"; do
   case "$arg" in
@@ -59,8 +63,10 @@ for arg in "$@"; do
     --skip-pull)     DO_PULL=0 ;;
     --skip-backend)  DO_BACKEND=0 ;;
     --skip-frontend) DO_FRONTEND=0 ;;
+    --preview)       PREVIEW=1 ;;
+    --no-color)      PLAIN_OUTPUT=1 ;;
     -h|--help)
-      sed -n '2,25s/^# \{0,1\}//p' "$0"
+      sed -n '2,/^$/s/^# \{0,1\}//p' "$0"
       exit 0
       ;;
     *)
@@ -75,16 +81,150 @@ if [ "$DO_BACKEND" -eq 0 ] && [ "$DO_FRONTEND" -eq 0 ]; then
   exit 2
 fi
 
-# Warna (kalau output ke terminal)
-if [ -t 1 ]; then
-  C_OK=$'\033[32m'; C_WARN=$'\033[33m'; C_ERR=$'\033[31m'; C_DIM=$'\033[2m'; C_RST=$'\033[0m'
+# Presentasi terminal: monokrom, tanpa dependency dan tanpa ANSI di log/pipeline.
+UI_LIVE=0
+if [ -t 1 ] && [ "${TERM:-dumb}" != "dumb" ] && [ -z "${NO_COLOR:-}" ] && [ "$PLAIN_OUTPUT" -eq 0 ]; then
+  C_BOLD=$'\033[1m'; C_DIM=$'\033[2m'; C_RST=$'\033[0m'
+  UI_LIVE=1
 else
-  C_OK=''; C_WARN=''; C_ERR=''; C_DIM=''; C_RST=''
+  C_BOLD=''; C_DIM=''; C_RST=''
 fi
-step() { echo "${C_DIM}▸${C_RST} $*"; }
-ok()   { echo "${C_OK}✓${C_RST} $*"; }
-warn() { echo "${C_WARN}!${C_RST} $*"; }
-die()  { echo "${C_ERR}✗ $*${C_RST}" >&2; exit 1; }
+UI_WIDTH="${COLUMNS:-80}"
+case "$UI_WIDTH" in ''|*[!0-9]*) UI_WIDTH=80 ;; esac
+# COLUMNS berasal dari environment; hindari interpretasi oktal seperti "080".
+UI_WIDTH=$((10#$UI_WIDTH))
+[ "$UI_WIDTH" -gt 80 ] && UI_WIDTH=80
+[ "$UI_WIDTH" -lt 24 ] && UI_WIDTH=24
+UI_WIDTH=$((UI_WIDTH - 4))
+UI_STARTED=$SECONDS
+UI_PHASE_STARTED=$SECONDS
+UI_PHASE=""
+UI_WAITING=0
+UI_FINISHED=0
+
+ui_duration() { printf '%02dm %02ds' "$(( $1 / 60 ))" "$(( $1 % 60 ))"; }
+ui_rule() {
+  local line
+  printf -v line '%*s' "$UI_WIDTH" ''
+  printf '  %s%s%s\n' "$C_DIM" "${line// /─}" "$C_RST"
+}
+ui_wait_clear() {
+  if [ "$UI_WAITING" -eq 1 ]; then printf '\r\033[2K'; fi
+  UI_WAITING=0
+}
+ui_message() {
+  ui_wait_clear
+  printf '  %s%-5s%s %s\n' "$C_BOLD" "$1" "$C_RST" "$2"
+}
+step() { ui_message 'INFO' "$*"; }
+ok()   { ui_message 'OK' "$*"; }
+warn() { ui_message 'WARN' "$*"; }
+skip() { ui_message 'SKIP' "$*"; }
+die()  { ui_wait_clear; ui_message 'FAIL' "$*" >&2; exit 1; }
+ui_field() { printf '  %s%-10s%s %s\n' "$C_DIM" "$1" "$C_RST" "$2"; }
+ui_phase_end() {
+  ui_wait_clear
+  if [ -n "$UI_PHASE" ]; then
+    printf '  %sDurasi tahap %s%s\n' "$C_DIM" "$(ui_duration "$((SECONDS - UI_PHASE_STARTED))")" "$C_RST"
+  fi
+  UI_PHASE=""
+}
+section() {
+  ui_phase_end
+  UI_PHASE="$2"
+  UI_PHASE_STARTED=$SECONDS
+  printf '\n  %s%02d / 07  %s%s\n' "$C_BOLD" "$1" "$2" "$C_RST"
+  ui_rule
+}
+ui_header() {
+  local services='backend + frontend' source='origin/main' backup='aktif' mode='STANDARD'
+  [ "$DO_BACKEND" -eq 0 ] && services='frontend'
+  [ "$DO_FRONTEND" -eq 0 ] && services='backend'
+  [ "$DO_PULL" -eq 0 ] && source='checkout lokal'
+  [ "$DO_BACKUP" -eq 0 ] && backup='dilewati (--no-backup)'
+  [ "$DO_BACKEND" -eq 0 ] && backup='dilewati (frontend saja)'
+  [ "$FORCE" -eq 1 ] && mode='FORCE'
+  [ "$PREVIEW" -eq 1 ] && mode='PREVIEW / simulasi tampilan'
+  printf '\n  %sPORTO / DEPLOY%s\n' "$C_BOLD" "$C_RST"
+  ui_rule
+  ui_field 'Mode' "$mode"
+  ui_field 'Source' "$source"
+  ui_field 'Services' "$services"
+  ui_field 'Backup DB' "$backup"
+  ui_rule
+}
+ui_wait_status() {
+  local line="$1 · $3 · $2/$HEALTH_RETRIES"
+  if [ "$UI_LIVE" -eq 1 ]; then
+    printf '\r\033[2K  %sWAIT%s %s' "$C_DIM" "$C_RST" "${line:0:$((UI_WIDTH - 5))}"
+    UI_WAITING=1
+  elif [ "$2" -eq 1 ] || [ "$2" -eq "$HEALTH_RETRIES" ] || [ "$(( $2 % 5 ))" -eq 0 ]; then
+    ui_message 'WAIT' "$line"
+  fi
+}
+ui_summary() {
+  ui_phase_end
+  printf '\n  %s%s%s\n' "$C_BOLD" "$1" "$C_RST"
+  ui_rule
+  ui_field 'Commit' "$2"
+  ui_field 'Backend' "$3"
+  ui_field 'Frontend' "$4"
+  ui_field 'Backup' "$5"
+  ui_field 'Durasi' "$(ui_duration "$((SECONDS - UI_STARTED))")"
+  ui_rule
+  printf '\n'
+  UI_FINISHED=1
+}
+ui_on_exit() {
+  local code="$1"
+  if [ "$code" -ne 0 ] && [ "$UI_FINISHED" -eq 0 ]; then
+    ui_wait_clear
+    printf '\n  %sDEPLOY TERHENTI%s\n' "$C_BOLD" "$C_RST" >&2
+    ui_field 'Tahap' "${UI_PHASE:-inisialisasi}" >&2
+    ui_field 'Exit code' "$code" >&2
+    ui_field 'Durasi' "$(ui_duration "$((SECONDS - UI_STARTED))")" >&2
+  fi
+}
+trap 'ui_on_exit "$?"' EXIT
+
+ui_header
+if [ "$PREVIEW" -eq 1 ]; then
+  # Jalur ini berakhir sebelum membaca env, Docker, Git, atau database.
+  section 1 'PREFLIGHT'; ok 'Docker, Compose, dan env siap. [contoh]'
+  section 2 'BACKUP DATABASE'
+  if [ "$DO_BACKEND" -eq 1 ] && [ "$DO_BACKUP" -eq 1 ]; then
+    ok 'backups/porto_db_contoh.sql.gz · 2.4 MB [contoh]'
+  else
+    skip 'Backup tidak dipilih.'
+  fi
+  section 3 'SINKRONISASI KODE'
+  if [ "$DO_PULL" -eq 1 ]; then ok 'origin/main → abc12345 [contoh]'; else skip 'Menggunakan checkout lokal.'; fi
+  section 4 'DATABASE & CACHE'
+  if [ "$DO_BACKEND" -eq 1 ]; then ok 'Postgres dan Redis siap. [contoh]'; else skip 'Backend tidak dipilih.'; fi
+  section 5 'BACKEND'
+  if [ "$DO_BACKEND" -eq 1 ]; then
+    step 'Build → restart → health check [contoh]'
+    ui_wait_status "$BACKEND_CONTAINER" 1 'starting'
+    ok 'Backend sehat. [contoh]'
+  else
+    skip 'Backend tidak dipilih.'
+  fi
+  section 6 'FRONTEND'
+  if [ "$DO_FRONTEND" -eq 1 ]; then
+    step 'Build → restart → health check [contoh]'
+    ui_wait_status "$FRONTEND_CONTAINER" 1 'starting'
+    ok 'Frontend sehat. [contoh]'
+  else
+    skip 'Frontend tidak dipilih.'
+  fi
+  section 7 'VERIFIKASI & LOG'; step 'Log build dan service tetap ditampilkan saat deploy.'
+  preview_backend='SKIP'; preview_frontend='SKIP'; preview_backup='dilewati'
+  [ "$DO_BACKEND" -eq 1 ] && preview_backend='HEALTHY [contoh]'
+  [ "$DO_FRONTEND" -eq 1 ] && preview_frontend='HEALTHY [contoh]'
+  if [ "$DO_BACKEND" -eq 1 ] && [ "$DO_BACKUP" -eq 1 ]; then preview_backup='backups/porto_db_contoh.sql.gz'; fi
+  ui_summary 'PREVIEW SELESAI' 'abc12345 [contoh]' "$preview_backend" "$preview_frontend" "$preview_backup"
+  exit 0
+fi
 
 require_env() {
   local name="$1"
@@ -217,20 +357,23 @@ report_pending_migrations() {
 # Tunggu sebuah container jadi 'healthy' (atau 'running' bila tak punya
 # healthcheck). Return 0 kalau sehat, 1 kalau gagal/timeout.
 wait_healthy() {
-  local container="$1" status
+  local container="$1" status i
   for i in $(seq 1 "$HEALTH_RETRIES"); do
     status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$container" 2>/dev/null || echo 'missing')"
+    ui_wait_status "$container" "$i" "$status"
     case "$status" in
-      healthy) return 0 ;;
+      healthy) ui_wait_clear; return 0 ;;
       # 'running' tanpa healthcheck: anggap ok setelah beberapa detik stabil.
-      running) [ "$i" -ge 2 ] && return 0 ;;
-      exited|dead|missing) return 1 ;;
+      running) if [ "$i" -ge 2 ]; then ui_wait_clear; return 0; fi ;;
+      exited|dead|missing) ui_wait_clear; return 1 ;;
     esac
     sleep "$HEALTH_INTERVAL"
   done
+  ui_wait_clear
   return 1
 }
 
+section 1 'PREFLIGHT'
 # Pilih perintah compose yang tersedia (v2 plugin atau v1 standalone).
 if docker compose version >/dev/null 2>&1; then
   DC="docker compose"
@@ -268,8 +411,9 @@ ok "Preflight lolos (compose: ${DC})."
 # ──────────────────────────────────────────────────────────────────────────
 # 2. Backup database (sebelum menyentuh backend)
 # ──────────────────────────────────────────────────────────────────────────
+section 2 'BACKUP DATABASE'
 if [ "$DO_BACKEND" -eq 0 ]; then
-  warn "Backup DB di-skip karena backend di-skip (--skip-backend)."
+  skip "Backup DB di-skip karena backend di-skip (--skip-backend)."
 elif [ "$DO_BACKUP" -eq 1 ]; then
   if docker ps --format '{{.Names}}' | grep -qx "$PG_CONTAINER"; then
     step "Backup database sebelum deploy..."
@@ -302,6 +446,7 @@ fi
 # ──────────────────────────────────────────────────────────────────────────
 # 3. Tarik kode terbaru
 # ──────────────────────────────────────────────────────────────────────────
+section 3 'SINKRONISASI KODE'
 PREV_COMMIT="$(git rev-parse HEAD 2>/dev/null || echo 'unknown')"
 
 if [ "$DO_PULL" -eq 1 ]; then
@@ -322,17 +467,19 @@ if [ "$DO_PULL" -eq 1 ]; then
     ok "Update: ${PREV_COMMIT:0:8} → ${NEW_COMMIT:0:8}"
   fi
 else
-  warn "Skip git pull (--skip-pull) — deploy dari kode lokal saat ini."
+  skip "Skip git pull (--skip-pull) — deploy dari kode lokal saat ini."
 fi
 
 # ──────────────────────────────────────────────────────────────────────────
 # 4. Pastikan Postgres hidup & sehat lebih dulu
 # ──────────────────────────────────────────────────────────────────────────
+section 4 'DATABASE & CACHE'
 if [ "$DO_BACKEND" -eq 1 ]; then
   step "Memastikan Postgres hidup..."
   $DC up -d "$PG_SERVICE"
   # Tunggu healthcheck postgres lulus supaya migrasi backend tidak kena race.
   for i in $(seq 1 "$HEALTH_RETRIES"); do
+    ui_wait_status "$PG_CONTAINER" "$i" 'starting'
     if docker exec "$PG_CONTAINER" pg_isready -U "$PGUSER" -d "$PGDB" >/dev/null 2>&1; then
       ok "Postgres siap."
       break
@@ -347,6 +494,7 @@ if [ "$DO_BACKEND" -eq 1 ]; then
   step "Memastikan Redis hidup..."
   $DC up -d "$REDIS_SERVICE"
   for i in $(seq 1 "$HEALTH_RETRIES"); do
+    ui_wait_status "$REDIS_CONTAINER" "$i" 'starting'
     if docker exec "$REDIS_CONTAINER" redis-cli ping >/dev/null 2>&1; then
       ok "Redis siap."
       break
@@ -363,12 +511,13 @@ if [ "$DO_BACKEND" -eq 1 ]; then
   step "Cek migrasi pending..."
   report_pending_migrations
 else
-  warn "Backend di-skip (--skip-backend) — Postgres, Redis, dan migrasi tidak disentuh."
+  skip "Backend di-skip (--skip-backend) — Postgres, Redis, dan migrasi tidak disentuh."
 fi
 
 # ──────────────────────────────────────────────────────────────────────────
 # 5. Rebuild + restart backend (migrasi drizzle jalan otomatis di entrypoint)
 # ──────────────────────────────────────────────────────────────────────────
+section 5 'BACKEND'
 backend_ok=1
 if [ "$DO_BACKEND" -eq 1 ]; then
   step "Build image backend..."
@@ -378,21 +527,25 @@ if [ "$DO_BACKEND" -eq 1 ]; then
   $DC up -d "$BACKEND_SERVICE"
 
   # ──────────────────────────────────────────────────────────────────────────
-  # 6. Verifikasi backend sehat
+  # Verifikasi backend sehat
   # ──────────────────────────────────────────────────────────────────────────
   step "Menunggu backend sehat..."
   backend_ok=0
   if wait_healthy "$BACKEND_CONTAINER"; then
     backend_ok=1
+    ok 'Backend sehat.'
   else
     print_health_details "$BACKEND_CONTAINER"
   fi
+else
+  skip 'Backend di-skip (--skip-backend).'
 fi
 
 # ──────────────────────────────────────────────────────────────────────────
-# 7. Rebuild + restart frontend (Next.js standalone, origin tunnel localhost:3001)
+# 6. Rebuild + restart frontend (Next.js standalone, origin tunnel localhost:3001)
 # ──────────────────────────────────────────────────────────────────────────
 # Build context = repo root; type-check butuh source backend (alias @porto/api).
+section 6 'FRONTEND'
 frontend_ok=1
 if [ "$DO_FRONTEND" -eq 1 ]; then
   step "Build image frontend..."
@@ -405,17 +558,18 @@ if [ "$DO_FRONTEND" -eq 1 ]; then
   frontend_ok=0
   if wait_healthy "$FRONTEND_CONTAINER"; then
     frontend_ok=1
+    ok 'Frontend sehat.'
   else
     print_health_details "$FRONTEND_CONTAINER"
   fi
 else
-  warn "Frontend di-skip (--skip-frontend)."
+  skip "Frontend di-skip (--skip-frontend)."
 fi
 
 # ──────────────────────────────────────────────────────────────────────────
-# 8. Ringkasan + log
+# 7. Ringkasan + log
 # ──────────────────────────────────────────────────────────────────────────
-echo
+section 7 'VERIFIKASI & LOG'
 if [ "$DO_BACKEND" -eq 1 ]; then
   step "Log backend terbaru:"
   $DC logs --tail=30 "$BACKEND_SERVICE" || true
@@ -432,22 +586,18 @@ echo
 step "Status container:"
 $DC ps
 
-echo
+backend_status='SKIP'; frontend_status='SKIP'
 if [ "$DO_BACKEND" -eq 1 ]; then
-  [ "$backend_ok" -eq 1 ] && ok "Backend sehat." || warn "Backend BELUM sehat (migrasi gagal? env salah?)."
-else
-  warn "Backend di-skip (--skip-backend)."
+  if [ "$backend_ok" -eq 1 ]; then backend_status='HEALTHY'; else backend_status='BELUM SEHAT'; fi
 fi
 if [ "$DO_FRONTEND" -eq 1 ]; then
-  [ "$frontend_ok" -eq 1 ] && ok "Frontend sehat." || warn "Frontend BELUM sehat (build/env gagal?)."
+  if [ "$frontend_ok" -eq 1 ]; then frontend_status='HEALTHY'; else frontend_status='BELUM SEHAT'; fi
 fi
 
 if [ "$backend_ok" -eq 1 ] && [ "$frontend_ok" -eq 1 ]; then
-  echo
-  ok "Deploy selesai di commit $(git rev-parse --short HEAD)."
-  [ "$DO_BACKUP" -eq 1 ] && echo "${C_DIM}  Backup DB: ${backup_file:-<dilewati>}${C_RST}"
+  ui_summary 'DEPLOY SELESAI' "$(git rev-parse --short HEAD)" "$backend_status" "$frontend_status" "${backup_file:-dilewati}"
 else
-  echo
+  ui_summary 'DEPLOY PERLU PERHATIAN' "${NEW_COMMIT:-$PREV_COMMIT}" "$backend_status" "$frontend_status" "${backup_file:-dilewati}"
   warn "Ada service yang belum sehat — cek log di atas untuk penyebabnya."
   rollback_services=""
   [ "$DO_BACKEND" -eq 1 ] && rollback_services="${rollback_services} ${BACKEND_SERVICE}"

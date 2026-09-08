@@ -32,6 +32,30 @@ chmod +x deploy.sh
 
 Menampilkan daftar flag yang didukung oleh script.
 
+## Tampilan Terminal
+
+Output memakai gaya monokrom: header target deploy, tujuh tahap bernomor, label `INFO` / `OK` / `WARN` / `SKIP` / `FAIL`, durasi tiap tahap, dan ringkasan service, commit, serta backup.
+
+Lihat contoh tampilan tanpa menjalankan Docker, Git, membaca `.env`, atau menyentuh database:
+
+```bash
+./deploy.sh --preview
+./deploy.sh --preview --skip-backend
+```
+
+Health check memperbarui satu baris pada terminal interaktif. Saat output dialihkan ke file/pipeline, script mencetak progres berkala tanpa ANSI. Log asli build dan service tetap ditampilkan agar penyebab kegagalan dapat ditelusuri. Kegagalan command juga menampilkan tahap yang terhenti, exit code, dan durasi.
+
+Matikan penekanan ANSI pada pesan script secara eksplisit:
+
+```bash
+./deploy.sh --no-color
+NO_COLOR=1 ./deploy.sh
+```
+
+`--preview` dapat digabungkan dengan `--no-color`. Terminal dengan `TERM=dumb` juga memakai tampilan tanpa ANSI.
+
+Ringkasan sukses mengembalikan exit code `0`, termasuk ketika backup dilewati. Kegagalan command mempertahankan exit code aslinya.
+
 ## Deploy Normal
 
 ```bash
@@ -145,6 +169,8 @@ Kombinasi ini ditolak karena tidak ada service yang akan dideploy.
 | --- | --- |
 | Deploy normal | `./deploy.sh` |
 | Lihat bantuan | `./deploy.sh --help` |
+| Preview tampilan saja | `./deploy.sh --preview` |
+| Pesan script tanpa ANSI | `./deploy.sh --no-color` |
 | Frontend saja | `./deploy.sh --skip-backend` |
 | Backend saja | `./deploy.sh --skip-frontend` |
 | Deploy kode lokal | `./deploy.sh --skip-pull` |
