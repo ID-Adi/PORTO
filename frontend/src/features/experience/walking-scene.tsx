@@ -8,6 +8,12 @@ type WalkView = {
 };
 
 const clamp = (value: number) => Math.max(0, Math.min(1, value));
+// Lowest ink pixel per frame in the two encoded atlases. Register each planted
+// shoe to the same floor instead of letting generated margins make it bounce.
+const soles = {
+  desktop: [370, 371, 371, 370, 365, 368, 367, 364],
+  mobile: [236, 237, 237, 236, 233, 235, 235, 233],
+};
 
 // Uses the story's scheduled frame, never an independent animation loop.
 export function createWalkingScene(root: HTMLElement, invalidate: () => void) {
@@ -50,7 +56,7 @@ export function createWalkingScene(root: HTMLElement, invalidate: () => void) {
     }, 8000);
     try {
       const suffix = mobile ? "-mobile" : "";
-      const assets: [HTMLImageElement, string][] = [[city, "manga-city"], [atlas, "manga-walk-atlas"]];
+      const assets: [HTMLImageElement, string][] = [[city, "manga-city"], [atlas, "manga-walk-atlas-v3"]];
       await Promise.all(assets.map(async ([image, name]) => {
         const response = await fetch(`/illustrations/${name}${suffix}.webp`, {
           signal: controller.signal,
@@ -104,14 +110,19 @@ export function createWalkingScene(root: HTMLElement, invalidate: () => void) {
       const index = Math.floor(travelled / (mobile ? 22 : 28)) % 8;
       const size = Math.min(760, height * 0.88, width * 1.1);
       const journey = clamp(distance / Math.max(1, end - start));
-      const margin = size * 0.3 + 12;
+      // The opposite contact pose spans 15–84% of its cell. Leave room for
+      // either shoe at both viewport edges, including after a direction flip.
+      const margin = size * 0.35 + 12;
       const x = margin + Math.max(0, width - margin * 2) * journey;
       // Atlas shoes end at 93% of each cell: compensate its white bottom margin.
       person.style.width = `${size}px`;
       person.style.height = `${size}px`;
       person.style.transform = `translate3d(${x - size / 2}px, ${height - size * 0.93 - 5}px, 0)`;
       facing.style.transform = `scaleX(${direction})`;
-      atlas.style.transform = `translate3d(${-(index % 4) * 25}%, ${-Math.floor(index / 4) * 50}%, 0)`;
+      const smallAtlas = atlas.naturalWidth === 1024;
+      const sole = soles[smallAtlas ? "mobile" : "desktop"][index];
+      const floorOffset = (0.93 - (sole + 1) / (smallAtlas ? 256 : 400)) * 50;
+      atlas.style.transform = `translate3d(${-(index % 4) * 25}%, ${-Math.floor(index / 4) * 50 + floorOffset}%, 0)`;
       // The skyline keeps its orientation. Its short travel reinforces the foreground gait.
       city.style.transform = `translate3d(${-journey * 6}%, 0, 0)`;
       scene.dataset.walkFrame = String(index);

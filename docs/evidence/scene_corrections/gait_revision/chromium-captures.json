@@ -1,0 +1,46 @@
+[
+  {
+    "engine": "chromium",
+    "width": 390,
+    "theme": "light",
+    "overflow": false,
+    "runtimeErrors": [],
+    "steps": [
+      "4",
+      "0"
+    ]
+  },
+  {
+    "engine": "chromium",
+    "width": 390,
+    "theme": "dark",
+    "overflow": false,
+    "runtimeErrors": [],
+    "steps": [
+      "4",
+      "0"
+    ]
+  },
+  {
+    "engine": "chromium",
+    "width": 1440,
+    "theme": "light",
+    "overflow": false,
+    "runtimeErrors": [],
+    "steps": [
+      "0",
+      "4"
+    ]
+  },
+  {
+    "engine": "chromium",
+    "width": 1440,
+    "theme": "dark",
+    "overflow": false,
+    "runtimeErrors": [],
+    "steps": [
+      "0",
+      "4"
+    ]
+  }
+]

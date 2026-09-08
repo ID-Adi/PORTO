@@ -1,0 +1,134 @@
+{
+  "desktop": {
+    "path": "public/illustrations/manga-walk-atlas-v3.webp",
+    "width": 1600,
+    "height": 800,
+    "bytes": 71726,
+    "soles": [
+      370,
+      371,
+      371,
+      370,
+      365,
+      368,
+      367,
+      364
+    ],
+    "frames": [
+      {
+        "xMin": 79,
+        "xMax": 322,
+        "yMin": 12,
+        "yMax": 370
+      },
+      {
+        "xMin": 86,
+        "xMax": 276,
+        "yMin": 12,
+        "yMax": 371
+      },
+      {
+        "xMin": 130,
+        "xMax": 249,
+        "yMin": 12,
+        "yMax": 371
+      },
+      {
+        "xMin": 80,
+        "xMax": 304,
+        "yMin": 13,
+        "yMax": 370
+      },
+      {
+        "xMin": 63,
+        "xMax": 331,
+        "yMin": 11,
+        "yMax": 365
+      },
+      {
+        "xMin": 97,
+        "xMax": 277,
+        "yMin": 11,
+        "yMax": 368
+      },
+      {
+        "xMin": 123,
+        "xMax": 267,
+        "yMin": 11,
+        "yMax": 367
+      },
+      {
+        "xMin": 79,
+        "xMax": 329,
+        "yMin": 11,
+        "yMax": 364
+      }
+    ]
+  },
+  "mobile": {
+    "path": "public/illustrations/manga-walk-atlas-v3-mobile.webp",
+    "width": 1024,
+    "height": 512,
+    "bytes": 38304,
+    "soles": [
+      236,
+      237,
+      237,
+      236,
+      233,
+      235,
+      235,
+      233
+    ],
+    "frames": [
+      {
+        "xMin": 51,
+        "xMax": 206,
+        "yMin": 8,
+        "yMax": 236
+      },
+      {
+        "xMin": 55,
+        "xMax": 176,
+        "yMin": 8,
+        "yMax": 237
+      },
+      {
+        "xMin": 83,
+        "xMax": 159,
+        "yMin": 8,
+        "yMax": 237
+      },
+      {
+        "xMin": 51,
+        "xMax": 194,
+        "yMin": 8,
+        "yMax": 236
+      },
+      {
+        "xMin": 41,
+        "xMax": 211,
+        "yMin": 8,
+        "yMax": 233
+      },
+      {
+        "xMin": 62,
+        "xMax": 177,
+        "yMin": 7,
+        "yMax": 235
+      },
+      {
+        "xMin": 79,
+        "xMax": 171,
+        "yMin": 7,
+        "yMax": 235
+      },
+      {
+        "xMin": 50,
+        "xMax": 210,
+        "yMin": 7,
+        "yMax": 233
+      }
+    ]
+  }
+}

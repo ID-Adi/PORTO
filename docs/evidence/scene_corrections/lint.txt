@@ -1,0 +1,3 @@
+
+> porto@0.1.0 lint /home/adi/Documents/PORTO/frontend
+> eslint .

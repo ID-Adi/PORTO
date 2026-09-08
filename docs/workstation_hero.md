@@ -1,5 +1,7 @@
 # Workstation hero Home
 
+Koreksi terbaru: [gait bergantian, handoff tanpa flash, dan proyeksi layar](scene_corrections.md). Bagian validasi di bawah merupakan hasil historis sebelum koreksi tersebut.
+
 Hero awal **Home** memakai karakter manga duduk di kursi kerja, rak buku rapi, dua monitor desktop, serta MacBook terbuka di atas stand. Wajah, rambut bergelombang, blazer, dan gaya tinta/halftone mengikuti referensi pengguna. **Blog tetap memakai `manga-halftone.webp`**; asset tersebut tidak ditimpa.
 
 ## Gambar dan layar

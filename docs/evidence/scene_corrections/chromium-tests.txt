@@ -1,0 +1,78 @@
+
+Running 66 tests using 2 workers
+
+(node:901195) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+(node:901194) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/66] tests/browser/illustration-story.spec.ts:4:3 › / anchors the enlarged illustration to the viewport bottom without clipping its sides
+[2/66] tests/browser/experience.spec.ts:7:5 › / readable at 360px
+[3/66] tests/browser/experience.spec.ts:7:5 › /blog readable at 360px
+[4/66] tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 360px
+[5/66] tests/browser/experience.spec.ts:7:5 › / readable at 390px
+[6/66] tests/browser/experience.spec.ts:7:5 › /blog readable at 390px
+[7/66] tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 390px
+[8/66] tests/browser/experience.spec.ts:7:5 › / readable at 768px
+[9/66] tests/browser/experience.spec.ts:7:5 › /blog readable at 768px
+[10/66] tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 768px
+[11/66] tests/browser/experience.spec.ts:7:5 › / readable at 1440px
+[12/66] tests/browser/experience.spec.ts:7:5 › /blog readable at 1440px
+[13/66] tests/browser/experience.spec.ts:7:5 › /blog/architecture-without-the-wait readable at 1440px
+[14/66] tests/browser/experience.spec.ts:49:1 › HTML remains readable without JavaScript
+[15/66] tests/browser/experience.spec.ts:67:1 › article data saving never requests the scene renderer
+[16/66] tests/browser/experience.spec.ts:100:1 › blog search, stored category, and cached return remain usable
+[17/66] tests/browser/experience.spec.ts:127:1 › backend outage is not a missing article and cannot be cached
+[18/66] tests/browser/experience.spec.ts:146:1 › failed cover settles to an accessible fallback
+[19/66] tests/browser/illustration-story.spec.ts:4:3 › /blog anchors the enlarged illustration to the viewport bottom without clipping its sides
+[20/66] tests/browser/experience.spec.ts:159:1 › live scene responds to controls, resize, theme and reduced motion
+[21/66] tests/browser/experience.spec.ts:196:3 › renderer chunk abort never blocks content
+[22/66] tests/browser/illustration-story.spec.ts:43:1 › portrait becomes a background through continuous scroll and returns to the hero
+[23/66] tests/browser/experience.spec.ts:196:3 › renderer chunk delay never blocks content
+[24/66] tests/browser/illustration-story.spec.ts:71:1 › home chapters change composition and settle after a direct anchor or resize
+[25/66] tests/browser/illustration-story.spec.ts:93:3 › / has a shorter touch transition and responds to reduced motion
+[26/66] tests/browser/illustration-story.spec.ts:93:3 › /blog has a shorter touch transition and responds to reduced motion
+[27/66] tests/browser/illustration-story.spec.ts:116:1 › data saving skips the decorative source; offline and hidden tabs stop updates
+[28/66] tests/browser/experience.spec.ts:233:1 › an uncached category while offline shows recovery, not an empty list
+[29/66] tests/browser/illustration-story.spec.ts:150:1 › blog recomputes its chapters after search changes and restores after navigation
+[30/66] tests/browser/experience.spec.ts:248:1 › server deadline bounds unavailable content
+[31/66] tests/browser/scene-corrections.spec.ts:4:1 › screen tessellation stays below half a display pixel of the exact homography
+[32/66] tests/browser/scene-corrections.spec.ts:22:1 › all twelve glass corners register after perspective projection and viewport resize
+[33/66] tests/browser/experience.spec.ts:256:1 › slow 3G keeps the illustration and touch navigation available
+[34/66] tests/browser/scene-corrections.spec.ts:57:3 › light: hero handoff has no blank frame or reverse-scroll double exposure
+[35/66] tests/browser/scene-corrections.spec.ts:57:3 › dark: hero handoff has no blank frame or reverse-scroll double exposure
+[36/66] tests/browser/scene-corrections.spec.ts:89:1 › delayed clone decode retains the hero until replacement pixels are ready
+[37/66] tests/browser/experience.spec.ts:303:1 › lost graphics context returns to the permanent composition
+[38/66] tests/browser/scene-corrections.spec.ts:110:1 › the transported monitors preserve their current animation frame
+[39/66] tests/browser/experience.spec.ts:326:1 › unsupported WebGL stays useful
+[40/66] tests/browser/walking-scene.spec.ts:11:1 › walk loads after the hero, cycles all eight frames, flips only the character and freezes when idle
+[41/66] tests/browser/experience.spec.ts:342:1 › late images stop shimmering, then still appear when delivered
+[42/66] tests/browser/walking-scene.spec.ts:52:1 › city and whole walking figure fit desktop, mobile and landscape in both themes
+[43/66] tests/browser/experience.spec.ts:363:1 › article anchors, copy, preview and offline reading
+[44/66] tests/browser/experience.spec.ts:398:1 › cached article return avoids a redundant public request
+[45/66] tests/browser/experience.spec.ts:424:1 › transient failure retries once and preserves a valid empty result
+[46/66] tests/browser/experience.spec.ts:450:1 › share copies the article URL without leaving the page
+[47/66] tests/browser/experience.spec.ts:468:1 › native anchors, reverse scroll, and history restoration remain usable
+[48/66] tests/browser/experience.spec.ts:525:3 › / uses an illustration without renderer requests or layer controls
+[49/66] tests/browser/experience.spec.ts:525:3 › /blog uses an illustration without renderer requests or layer controls
+[50/66] tests/browser/experience.spec.ts:554:1 › illustration tilt stops on pointer leave, reduced motion, mobile and offline
+[51/66] tests/browser/experience.spec.ts:605:1 › illustration error preserves content and a cached reload restores the image
+[52/66] tests/browser/walking-scene.spec.ts:77:1 › touch uses smaller assets and reduced motion suspends the scene immediately
+[53/66] tests/browser/experience.spec.ts:625:1 › illustration loading settles at eight seconds and accepts a late image
+[54/66] tests/browser/walking-scene.spec.ts:102:3 › save-data skips the walking assets entirely
+[55/66] tests/browser/walking-scene.spec.ts:102:3 › 3g skips the walking assets entirely
+[56/66] tests/browser/walking-scene.spec.ts:102:3 › reduced skips the walking assets entirely
+[57/66] tests/browser/walking-scene.spec.ts:102:3 › offline skips the walking assets entirely
+[58/66] tests/browser/walking-scene.spec.ts:120:3 › 404 keeps the previous illustration and ignores a late sprite response
+[59/66] tests/browser/walking-scene.spec.ts:120:3 › timeout keeps the previous illustration and ignores a late sprite response
+[60/66] tests/browser/workstation.spec.ts:3:1 › only Home uses the studio; Blog retains its portrait and never requests the new asset
+[61/66] tests/browser/workstation.spec.ts:17:1 › debugging, chart and pipeline animate; keyboard pause freezes them and resume restarts them
+[62/66] tests/browser/workstation.spec.ts:47:1 › screen registration follows the contained image on all viewport sizes and touch can pause it
+[63/66] tests/browser/walking-scene.spec.ts:144:1 › hidden tabs pause gait; navigation releases object URLs and Blog never loads this Home scene
+[64/66] tests/browser/workstation.spec.ts:71:1 › reduced motion, data saving, offline and hidden tabs pause screens while the scene stays readable
+[65/66] tests/browser/walking-scene.spec.ts:176:1 › changing motion policy during loading cancels both assets without a late reveal
+[66/66] tests/browser/workstation.spec.ts:102:1 › failed image has no orphaned monitor UI and cached reload restores both picture and screens
+  66 passed (1.5m)

@@ -1,0 +1,17 @@
+
+Running 11 tests using 1 worker
+
+
+
+[1/11] tests/browser/walking-scene.spec.ts:11:1 › walk loads after the hero, cycles all eight frames, flips only the character and freezes when idle
+[2/11] tests/browser/walking-scene.spec.ts:52:1 › city and whole walking figure fit desktop, mobile and landscape in both themes
+[3/11] tests/browser/walking-scene.spec.ts:78:1 › touch uses smaller assets and reduced motion suspends the scene immediately
+[4/11] tests/browser/walking-scene.spec.ts:103:3 › save-data skips the walking assets entirely
+[5/11] tests/browser/walking-scene.spec.ts:103:3 › 3g skips the walking assets entirely
+[6/11] tests/browser/walking-scene.spec.ts:103:3 › reduced skips the walking assets entirely
+[7/11] tests/browser/walking-scene.spec.ts:103:3 › offline skips the walking assets entirely
+[8/11] tests/browser/walking-scene.spec.ts:121:3 › 404 keeps the previous illustration and ignores a late sprite response
+[9/11] tests/browser/walking-scene.spec.ts:121:3 › timeout keeps the previous illustration and ignores a late sprite response
+[10/11] tests/browser/walking-scene.spec.ts:145:1 › hidden tabs pause gait; navigation releases object URLs and Blog never loads this Home scene
+[11/11] tests/browser/walking-scene.spec.ts:177:1 › changing motion policy during loading cancels both assets without a late reveal
+  11 passed (47.9s)

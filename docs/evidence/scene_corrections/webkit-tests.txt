@@ -1,0 +1,19 @@
+
+Running 11 tests using 1 worker
+
+(node:901451) Warning: The 'NO_COLOR' env is ignored due to the 'FORCE_COLOR' env being set.
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+
+[1/11] tests/browser/scene-corrections.spec.ts:4:1 › screen tessellation stays below half a display pixel of the exact homography
+[2/11] tests/browser/scene-corrections.spec.ts:22:1 › all twelve glass corners register after perspective projection and viewport resize
+[3/11] tests/browser/scene-corrections.spec.ts:57:3 › light: hero handoff has no blank frame or reverse-scroll double exposure
+[4/11] tests/browser/scene-corrections.spec.ts:57:3 › dark: hero handoff has no blank frame or reverse-scroll double exposure
+[5/11] tests/browser/scene-corrections.spec.ts:89:1 › delayed clone decode retains the hero until replacement pixels are ready
+[6/11] tests/browser/scene-corrections.spec.ts:110:1 › the transported monitors preserve their current animation frame
+[7/11] tests/browser/workstation.spec.ts:3:1 › only Home uses the studio; Blog retains its portrait and never requests the new asset
+[8/11] tests/browser/workstation.spec.ts:17:1 › debugging, chart and pipeline animate; keyboard pause freezes them and resume restarts them
+[9/11] tests/browser/workstation.spec.ts:47:1 › screen registration follows the contained image on all viewport sizes and touch can pause it
+[10/11] tests/browser/workstation.spec.ts:71:1 › reduced motion, data saving, offline and hidden tabs pause screens while the scene stays readable
+[11/11] tests/browser/workstation.spec.ts:102:1 › failed image has no orphaned monitor UI and cached reload restores both picture and screens
+  11 passed (2.1m)

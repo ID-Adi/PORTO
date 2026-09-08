@@ -1,0 +1,2 @@
+pnpm exec tsc --noEmit
+Exit status: 0

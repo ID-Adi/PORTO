@@ -1,0 +1,12 @@
+{
+  "samples": 120,
+  "meanFrameMs": 29.720833333333328,
+  "p95FrameMs": 50,
+  "pauseToSecondFrameMs": 171.39999985694885,
+  "heroPhase": "hero",
+  "pauseState": "paused",
+  "browser": "Chromium headless",
+  "cpuThrottle": 4,
+  "viewport": "390x844",
+  "runtimeAndHydrationErrors": []
+}

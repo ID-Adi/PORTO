@@ -129,11 +129,8 @@ body:has(.experience-shell) #nprogress .peg {
   overflow: hidden;
   isolation: isolate;
   border-left: 1px solid var(--line);
-  background: radial-gradient(
-    ellipse at 50% 65%,
-    var(--muted),
-    var(--background) 72%
-  );
+  /* Same blending surface before and after the viewport handoff. */
+  background: transparent;
 }
 .illustration-hero-compact {
   min-height: 360px;
@@ -160,25 +157,23 @@ body:has(.experience-shell) #nprogress .peg {
 }
 .workstation-screens-backdrop {
   opacity: calc(var(--story-ink, 0) * (1 - var(--walk-mix, 0)));
-  transition: opacity 280ms ease-out;
 }
-.illustration-hero[data-screen-motion="running"]:not(:has(.workstation-toggle[aria-pressed="true"])) .workstation-screens {
+.illustration-story[data-story-phase="hero"] .illustration-hero[data-screen-motion="running"]:not(:has(.workstation-toggle[aria-pressed="true"])) .workstation-screens {
   --screen-play-state: running;
 }
-.illustration-story:not([data-story-phase="hero"]) .illustration-hero .workstation-screens {
-  --screen-play-state: paused;
-}
 .workstation-debug-reel {
-  animation: workstation-debug 12s ease-in-out infinite;
+  /* Terminal/data updates are discrete: avoid repainting every mesh tile at
+     display refresh rate, especially on devices with a slower CPU. */
+  animation: workstation-debug 12s steps(1, end) infinite;
   animation-play-state: var(--screen-play-state);
 }
 .workstation-market-trace {
   stroke-dasharray: 1;
-  animation: workstation-chart 7s ease-in-out infinite;
+  animation: workstation-chart 7s steps(8, end) infinite;
   animation-play-state: var(--screen-play-state);
 }
 .workstation-pipeline-pulse {
-  animation: workstation-pipeline 4s ease-in-out infinite;
+  animation: workstation-pipeline 4s steps(1, end) infinite;
   animation-play-state: var(--screen-play-state);
 }
 .workstation-cursor {
@@ -197,8 +192,8 @@ body:has(.experience-shell) #nprogress .peg {
 }
 @keyframes workstation-pipeline {
   0%, 10% { transform: translateX(0); }
-  40%, 55% { transform: translateX(115px); }
-  85%, 100% { transform: translateX(230px); }
+  40%, 55% { transform: translateX(68px); }
+  85%, 100% { transform: translateX(136px); }
 }
 @keyframes workstation-cursor {
   to { opacity: 0.25; }
@@ -317,7 +312,8 @@ body:has(.experience-shell) #nprogress .peg {
   max-width: none;
   object-fit: contain;
   opacity: calc(var(--story-ink, 0) * (1 - var(--walk-mix, 0)));
-  transition: opacity 280ms ease-out;
+  /* Scroll already interpolates opacity. A CSS fade leaves a blank frame when
+     the source is hidden, and a double exposure when scrolling back. */
 }
 .dark .illustration-story-artwork > img {
   filter: invert(1);
@@ -400,9 +396,6 @@ body:has(.experience-shell) #nprogress .peg {
 }
 .illustration-story[data-story-mode="animated"] .illustration-story-backdrop {
   visibility: visible;
-}
-.illustration-story[data-story-mode="animated"]:not([data-story-phase="hero"]) .illustration-hero {
-  background: transparent;
 }
 .illustration-story .illustration-portrait {
   opacity: var(--story-hero-ink, 1);

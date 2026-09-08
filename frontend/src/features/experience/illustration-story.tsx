@@ -74,6 +74,7 @@ export function IllustrationStory({
     let disposed = false;
     let visible = false;
     let ready = false;
+    let decodingSource = "";
     let allowed = false;
     let frame = 0;
     let dirty = true;
@@ -194,8 +195,32 @@ export function IllustrationStory({
         // Keep the bottom aligned throughout interpolated chapter transitions too.
         target.y = bounds.height - inkFloor(target.angle, inkBounds, fullScene) * target.size + floorInset;
       }
+      const handoff = fullScene && element.dataset.storyPhase === "hero" && progress > 0;
       element.dataset.storyMode = "animated";
       element.dataset.storyPhase = phase;
+      if (handoff) {
+        // Carry the currently visible debug/chart frame into the paused backdrop.
+        // Otherwise the monitor contents jump back to their first frame at handoff.
+        for (const [selector, property] of [
+          [".workstation-debug-reel", "transform"], [".workstation-market-trace", "stroke-dashoffset"],
+          [".workstation-pipeline-pulse", "transform"], [".workstation-cursor", "opacity"],
+        ]) {
+          const from = hero.querySelector<SVGElement>(selector);
+          const to = artwork.querySelector<SVGElement>(selector);
+          if (from && to) {
+            const snapshot = () => {
+              if (disposed || element.dataset.storyPhase === "hero") return;
+              // Snapshot the painted property, not the animation clock: SVG use
+              // instances do not share a WAAPI timeline across browser engines.
+              to.style.animationName = "none";
+              to.style.setProperty(property, getComputedStyle(from).getPropertyValue(property));
+            };
+            snapshot();
+            const animation = from.getAnimations()[0];
+            if (animation) void animation.ready.then(snapshot).catch(() => {});
+          }
+        }
+      }
       element.dataset.storyProgress = progress.toFixed(3);
       element.style.setProperty("--story-hero-ink", progress > 0 ? "0" : "1");
       element.style.setProperty("--story-hero-detail", String(1 - ease(progress)));
@@ -217,19 +242,33 @@ export function IllustrationStory({
         frame = requestAnimationFrame(draw);
     };
     const invalidate = () => { dirty = true; schedule(); };
+    const decoded = () => {
+      const url = image.currentSrc || image.src;
+      if (!url || decodingSource === url) return;
+      decodingSource = url;
+      // `complete` only confirms the download. Wait for pixels to be decoded
+      // before hiding the semantic hero, including cached responsive sources.
+      void image.decode().then(() => {
+        if (disposed || decodingSource !== url || image.currentSrc !== url) return;
+        ready = true;
+        invalidate();
+      }).catch(() => {
+        if (!disposed && decodingSource === url) { ready = false; restore(); }
+      });
+    };
     const loadSource = () => {
       if (!allowed || !source.complete || source.naturalWidth === 0) return;
       // Reuse the already selected/loaded responsive URL: no second asset or larger download.
       if (image.getAttribute("src") !== source.currentSrc) {
         ready = false;
+        decodingSource = "";
         image.src = source.currentSrc;
       }
-      if (image.complete && image.naturalWidth > 0) { ready = true; invalidate(); }
+      if (image.complete && image.naturalWidth > 0) decoded();
     };
     const loaded = () => {
       if (disposed) return;
-      ready = true;
-      invalidate();
+      decoded();
     };
     const failed = () => { ready = false; restore(); };
     const refresh = () => {

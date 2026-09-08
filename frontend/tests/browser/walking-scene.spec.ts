@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-const assetPattern = /\/illustrations\/manga-(?:walk-atlas|city)(?:-mobile)?\.webp/;
+const assetPattern = /\/illustrations\/manga-(?:walk-atlas-v3|city)(?:-mobile)?\.webp/;
 
 async function enterCity(page: Page) {
   await page.goto("/#about");
@@ -60,10 +60,11 @@ test("city and whole walking figure fit desktop, mobile and landscape in both th
         await page.waitForTimeout(80);
         const bounds = await page.locator(".illustration-walk-person").boundingBox();
         expect(bounds).not.toBeNull();
-        // All atlas cells have visible ink inside x=20–78%, y=3–93%.
-        expect(bounds!.x + bounds!.width * 0.2).toBeGreaterThanOrEqual(0);
-        expect(bounds!.x + bounds!.width * 0.8).toBeLessThanOrEqual(width);
-        expect(bounds!.y + bounds!.height * 0.03).toBeGreaterThan(45);
+        // Both atlas resolutions, including the wider opposite contact pose.
+        // x=15–85% also covers the mirrored figure; floor offsets register y.
+        expect(bounds!.x + bounds!.width * 0.15).toBeGreaterThanOrEqual(0);
+        expect(bounds!.x + bounds!.width * 0.85).toBeLessThanOrEqual(width);
+        expect(bounds!.y + bounds!.height * 0.02).toBeGreaterThan(45);
         expect(Math.abs(bounds!.y + bounds!.height * 0.93 - (height - 5))).toBeLessThan(2);
         expect(bounds!.height).toBeGreaterThan(Math.min(width, height) * 0.65);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
