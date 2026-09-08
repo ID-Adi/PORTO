@@ -1,0 +1,9 @@
+{
+  "route": "/",
+  "initialJsGzipBytes": 398857,
+  "description": "Production HTML script URLs, gzip; no runtime scene assets in initial requests (verified by browser tests).",
+  "sceneAssetBytes": {
+    "mobile": 116406,
+    "desktop": 246620
+  }
+}

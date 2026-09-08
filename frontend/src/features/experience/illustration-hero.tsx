@@ -2,15 +2,17 @@
 
 import { useEffect, useRef } from "react";
 import { ProgressiveImage } from "./progressive-image";
+import { WorkstationDisplay, WorkstationToggle } from "./workstation-display";
 
 type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
 
-export function IllustrationHero({ compact = false }: { compact?: boolean }) {
+export function IllustrationHero({ compact = false, studio = false }: { compact?: boolean; studio?: boolean }) {
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const element = root.current;
     if (!element) return;
+    const image = element.querySelector<HTMLImageElement>(".illustration-portrait img");
     const finePointer = matchMedia(
       "(min-width: 768px) and (hover: hover) and (pointer: fine)",
     );
@@ -49,14 +51,15 @@ export function IllustrationHero({ compact = false }: { compact?: boolean }) {
       if (active && !frame) frame = requestAnimationFrame(draw);
     };
     const refresh = () => {
-      active =
+      const motionAllowed =
         visible &&
         !document.hidden &&
-        finePointer.matches &&
         !reduced.matches &&
         navigator.onLine &&
         !connection?.saveData &&
         !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
+      active = motionAllowed && finePointer.matches;
+      element.dataset.screenMotion = motionAllowed && image?.complete && image.naturalWidth > 0 ? "running" : "paused";
       element.dataset.illustrationMotion = active ? "active" : "static";
       if (active) schedule();
       else reset();
@@ -89,6 +92,8 @@ export function IllustrationHero({ compact = false }: { compact?: boolean }) {
     observer.observe(element);
     element.addEventListener("pointermove", move);
     element.addEventListener("pointerleave", leave);
+    image?.addEventListener("load", refresh);
+    image?.addEventListener("error", refresh);
     finePointer.addEventListener("change", refresh);
     reduced.addEventListener("change", refresh);
     connection?.addEventListener("change", refresh);
@@ -101,6 +106,8 @@ export function IllustrationHero({ compact = false }: { compact?: boolean }) {
       observer.disconnect();
       element.removeEventListener("pointermove", move);
       element.removeEventListener("pointerleave", leave);
+      image?.removeEventListener("load", refresh);
+      image?.removeEventListener("error", refresh);
       finePointer.removeEventListener("change", refresh);
       reduced.removeEventListener("change", refresh);
       connection?.removeEventListener("change", refresh);
@@ -109,20 +116,21 @@ export function IllustrationHero({ compact = false }: { compact?: boolean }) {
       window.removeEventListener("offline", refresh);
       window.removeEventListener("resize", schedule);
     };
-  }, []);
+  }, [studio]);
 
   return (
     <figure
       ref={root}
-      className={`illustration-hero ${compact ? "illustration-hero-compact" : ""}`}
+      className={`illustration-hero ${compact ? "illustration-hero-compact" : ""} ${studio ? "illustration-hero-studio" : ""}`}
       data-illustration-motion="static"
+      data-screen-motion="paused"
     >
       <div className="illustration-composition">
         <div className="illustration-halftone" aria-hidden="true" />
         <div className="illustration-orbit" aria-hidden="true" />
         <ProgressiveImage
-          src="/illustrations/manga-halftone.webp"
-          alt="Ilustrasi manga monokrom, karakter berambut bergelombang dengan kedua telapak tangan terbuka"
+          src={studio ? "/illustrations/manga-workstation.webp" : "/illustrations/manga-halftone.webp"}
+          alt={studio ? "Ilustrasi manga monokrom: karakter duduk di kursi kerja, rak buku rapi, dua monitor untuk debugging dan analisis crypto, serta MacBook terbuka di stand" : "Ilustrasi manga monokrom, karakter berambut bergelombang dengan kedua telapak tangan terbuka"}
           className="illustration-portrait"
           fit="contain"
           priority
@@ -133,7 +141,9 @@ export function IllustrationHero({ compact = false }: { compact?: boolean }) {
               "(max-width: 767px) calc(100vw - 72px), (max-width: 1199px) 42vw, 480px",
           }}
         />
+        {studio && <WorkstationDisplay />}
       </div>
+      {studio && <WorkstationToggle />}
       <div className="illustration-registration" aria-hidden="true">
         <span />
         <span />

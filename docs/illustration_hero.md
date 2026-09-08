@@ -1,5 +1,9 @@
 # Illustration Hero
 
+Hero pembuka Home terbaru memakai [ilustrasi ruang kerja dengan animasi layar](workstation_hero.md). Blog tetap menggunakan portrait yang didokumentasikan di bawah.
+
+Pembaruan Home: setelah transisi hero, karakter kini berjalan di depan kota/awan sesuai arah scroll. Lihat [Home walking scroll](walking_scroll.md) untuk aset, frame animasi, fallback, dan bukti terbaru. Deskripsi serta bukti di bawah mencatat implementasi ilustrasi sebelumnya; Blog tetap memakai komposisi tersebut.
+
 Home `/` dan daftar Blog `/blog` memakai ilustrasi manga halftone monokrom sebagai hero yang berubah menjadi latar saat di-scroll. Efek 2.5D memakai transform CSS; kedua hero tidak membuat canvas atau mengimpor renderer R3F. Detail artikel memakai sculpture yang sudah ada.
 
 ## Struktur dan perilaku

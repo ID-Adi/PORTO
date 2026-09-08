@@ -629,7 +629,7 @@ test("illustration loading settles at eight seconds and accepts a late image", a
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
-  await page.route(/\/_next\/image\?.*manga-halftone/, async (route) => {
+  await page.route(/\/_next\/image\?.*manga-workstation/, async (route) => {
     await gate;
     await route.continue();
   });

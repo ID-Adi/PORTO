@@ -65,7 +65,7 @@ export function HomeHero({
             )}
           </div>
         </div>
-        <IllustrationHero />
+        <IllustrationHero studio />
       </div>
       <div className="experience-hero-foot">
         <span>DESIGN WITH INTENT. BUILD WITH CARE.</span>

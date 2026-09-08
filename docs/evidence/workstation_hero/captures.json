@@ -1,0 +1,146 @@
+[
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "light",
+    "beat": "opening",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "light",
+    "beat": "debugging",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "light",
+    "beat": "walking",
+    "overflow": false,
+    "phase": "about",
+    "screenMotion": "paused"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "light",
+    "beat": "return",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "dark",
+    "beat": "opening",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "dark",
+    "beat": "debugging",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "dark",
+    "beat": "walking",
+    "overflow": false,
+    "phase": "about",
+    "screenMotion": "paused"
+  },
+  {
+    "width": 1440,
+    "height": 1000,
+    "theme": "dark",
+    "beat": "return",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "light",
+    "beat": "opening",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "light",
+    "beat": "debugging",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "light",
+    "beat": "walking",
+    "overflow": false,
+    "phase": "about",
+    "screenMotion": "paused"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "light",
+    "beat": "return",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "dark",
+    "beat": "opening",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "dark",
+    "beat": "debugging",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "dark",
+    "beat": "walking",
+    "overflow": false,
+    "phase": "about",
+    "screenMotion": "paused"
+  },
+  {
+    "width": 390,
+    "height": 900,
+    "theme": "dark",
+    "beat": "return",
+    "overflow": false,
+    "phase": "hero",
+    "screenMotion": "running"
+  }
+]

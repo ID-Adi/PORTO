@@ -1,0 +1,8 @@
+{
+  "route": "/",
+  "initialJsGzipBytes": 400927,
+  "previousWalkingBuildBytes": 398857,
+  "deltaBytes": 2070,
+  "sourceImageBytes": 255198,
+  "description": "Production HTML script URLs measured using gzip. Previous walking build used the same local fixture and measurement method. Screen animation uses local SVG/CSS."
+}

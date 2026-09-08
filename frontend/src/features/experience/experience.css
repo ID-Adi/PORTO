@@ -138,6 +138,100 @@ body:has(.experience-shell) #nprogress .peg {
 .illustration-hero-compact {
   min-height: 360px;
 }
+.workstation-screens {
+  --screen-play-state: paused;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.illustration-hero .workstation-screens {
+  visibility: hidden;
+  opacity: var(--story-hero-ink, 1);
+  transform: translate3d(var(--illustration-move-x, 0px), var(--illustration-move-y, 0px), 0);
+  transition: transform 180ms ease-out;
+}
+.illustration-hero:has(.illustration-portrait[data-image-state="loaded"]) .workstation-screens {
+  visibility: visible;
+}
+.dark .workstation-screens {
+  filter: invert(1);
+}
+.workstation-screens-backdrop {
+  opacity: calc(var(--story-ink, 0) * (1 - var(--walk-mix, 0)));
+  transition: opacity 280ms ease-out;
+}
+.illustration-hero[data-screen-motion="running"]:not(:has(.workstation-toggle[aria-pressed="true"])) .workstation-screens {
+  --screen-play-state: running;
+}
+.illustration-story:not([data-story-phase="hero"]) .illustration-hero .workstation-screens {
+  --screen-play-state: paused;
+}
+.workstation-debug-reel {
+  animation: workstation-debug 12s ease-in-out infinite;
+  animation-play-state: var(--screen-play-state);
+}
+.workstation-market-trace {
+  stroke-dasharray: 1;
+  animation: workstation-chart 7s ease-in-out infinite;
+  animation-play-state: var(--screen-play-state);
+}
+.workstation-pipeline-pulse {
+  animation: workstation-pipeline 4s ease-in-out infinite;
+  animation-play-state: var(--screen-play-state);
+}
+.workstation-cursor {
+  animation: workstation-cursor 1.5s steps(2, jump-none) infinite;
+  animation-play-state: var(--screen-play-state);
+}
+@keyframes workstation-debug {
+  0%, 25% { transform: translateY(0); }
+  33%, 58% { transform: translateY(-112px); }
+  66%, 91% { transform: translateY(-224px); }
+  100% { transform: translateY(-336px); }
+}
+@keyframes workstation-chart {
+  0%, 12% { stroke-dashoffset: 1; }
+  75%, 100% { stroke-dashoffset: 0; }
+}
+@keyframes workstation-pipeline {
+  0%, 10% { transform: translateX(0); }
+  40%, 55% { transform: translateX(115px); }
+  85%, 100% { transform: translateX(230px); }
+}
+@keyframes workstation-cursor {
+  to { opacity: 0.25; }
+}
+.workstation-toggle {
+  position: absolute;
+  z-index: 1;
+  right: 16px;
+  top: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 8px;
+  font: 9px var(--font-mono);
+  color: var(--muted-foreground);
+  cursor: pointer;
+}
+.workstation-toggle svg {
+  width: 12px;
+  height: 12px;
+}
+.workstation-toggle:hover {
+  color: var(--foreground);
+}
+.illustration-hero[data-screen-motion="paused"] .workstation-toggle,
+.illustration-story:not([data-story-phase="hero"]) .workstation-toggle {
+  visibility: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .workstation-screens * { animation: none !important; }
+  .workstation-toggle { display: none; }
+}
 .illustration-composition {
   position: absolute;
   inset: 24px 18px;
@@ -222,7 +316,8 @@ body:has(.experience-shell) #nprogress .peg {
   height: 100%;
   max-width: none;
   object-fit: contain;
-  opacity: var(--story-ink, 0);
+  opacity: calc(var(--story-ink, 0) * (1 - var(--walk-mix, 0)));
+  transition: opacity 280ms ease-out;
 }
 .dark .illustration-story-artwork > img {
   filter: invert(1);
@@ -232,7 +327,7 @@ body:has(.experience-shell) #nprogress .peg {
   inset: -5%;
   border: 1px solid var(--foreground);
   border-radius: 50%;
-  opacity: var(--story-line, 0);
+  opacity: calc(var(--story-line, 0) * (1 - var(--walk-mix, 0)));
   transform: rotate(-25deg) scaleY(0.68);
 }
 .illustration-story-trace::after {
@@ -241,6 +336,67 @@ body:has(.experience-shell) #nprogress .peg {
   inset: 15%;
   border: 1px dashed var(--foreground);
   border-radius: 50%;
+}
+.illustration-walk {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.illustration-walk-city,
+.illustration-walk-person {
+  position: absolute;
+  mix-blend-mode: multiply;
+  transition: opacity 280ms ease-out;
+}
+.illustration-walk-city {
+  inset: auto 0 0;
+  height: min(72%, 660px);
+  opacity: calc(var(--walk-mix, 0) * 0.16);
+}
+.illustration-walk-city img {
+  position: absolute;
+  inset: auto auto 0 0;
+  width: 112%;
+  height: 100%;
+  max-width: none;
+  object-fit: cover;
+  object-position: center bottom;
+}
+.illustration-walk-person {
+  top: 0;
+  left: 0;
+  opacity: calc(var(--walk-mix, 0) * 0.30);
+}
+.illustration-walk-facing,
+.illustration-walk-window {
+  width: 100%;
+  height: 100%;
+}
+.illustration-walk-window {
+  overflow: hidden;
+}
+.illustration-walk-atlas {
+  display: block;
+  width: 400%;
+  height: 200%;
+  max-width: none;
+  user-select: none;
+  image-rendering: pixelated;
+}
+.dark :is(.illustration-walk-city, .illustration-walk-person) {
+  mix-blend-mode: screen;
+}
+.dark .illustration-walk img {
+  filter: invert(1);
+}
+@media (max-width: 767px) {
+  .illustration-walk-city {
+    height: 48%;
+    opacity: calc(var(--walk-mix, 0) * 0.12);
+  }
+  .illustration-walk-person {
+    opacity: calc(var(--walk-mix, 0) * 0.23);
+  }
 }
 .illustration-story[data-story-mode="animated"] .illustration-story-backdrop {
   visibility: visible;
@@ -256,6 +412,9 @@ body:has(.experience-shell) #nprogress .peg {
   opacity: calc(var(--story-hero-detail, 1) * 0.35);
 }
 @media (prefers-reduced-motion: reduce) {
+  .illustration-story :is(.illustration-story-artwork > img, .illustration-walk-city, .illustration-walk-person) {
+    transition: none;
+  }
   .illustration-story .illustration-story-backdrop {
     visibility: hidden !important;
   }

@@ -16,21 +16,23 @@ for (const path of ["/", "/blog"]) {
         }).toBeLessThan(1);
         const ink = await page.locator(".illustration-story-artwork").evaluate(el => {
           const matrix = new DOMMatrix(getComputedStyle(el).transform);
+          const studio = !!el.closest(".illustration-story")?.querySelector(".illustration-hero-studio");
           // Measured visible pixels of the asset, rather than its white canvas margin.
-          const points = [[14, 174], [1239, 174], [14, 1149], [1239, 1149]].map(([x, y]) =>
+          const coordinates = studio ? [[17, 24], [1228, 24], [17, 1230], [1228, 1230]] : [[14, 174], [1239, 174], [14, 1149], [1239, 1149]];
+          const points = coordinates.map(([x, y]) =>
             new DOMPoint(x / 1254 * 600, y / 1254 * 600).matrixTransform(matrix),
           );
           return {
             left: Math.min(...points.map(p => p.x)),
             right: Math.max(...points.map(p => p.x)),
             top: Math.min(...points.map(p => p.y)),
-            floor: Math.min(points[2].y, points[3].y),
+            floor: studio ? Math.max(points[2].y, points[3].y) : Math.min(points[2].y, points[3].y),
           };
         });
         expect(ink.left).toBeGreaterThanOrEqual(6);
         expect(ink.right).toBeLessThanOrEqual(width - 6);
         expect(ink.top).toBeGreaterThanOrEqual(60);
-        expect(Math.abs(ink.floor - height)).toBeLessThan(3);
+        expect(Math.abs(ink.floor - (height - (path === "/" ? 8 : 0)))).toBeLessThan(3);
         // Use most of the available display width or height, including on small screens.
         expect(Math.max((ink.right - ink.left) / width, (height - ink.top) / (height - 96))).toBeGreaterThan(0.85);
       }

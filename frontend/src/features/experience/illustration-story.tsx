@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, type ReactNode } from "react";
+import { createWalkingScene, WalkingScene } from "./walking-scene";
+import { WorkstationDisplay } from "./workstation-display";
 
 type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
 type Pose = { x: number; y: number; size: number; angle: number; ink: number; line: number };
@@ -32,11 +34,12 @@ const directions: Record<string, [number, number, number, number, number]> = {
   archive: [0.78, 1.18, -4, 0.14, 0.08],
 };
 
-// Visible ink bounds of manga-halftone.webp (1254px square), excluding white margins.
-const inkBounds = { left: 14 / 1254, right: 1239 / 1254, top: 174 / 1254, bottom: 1149 / 1254 };
-const inkFloor = (angle: number) => {
+// Measured ink bounds, excluding the white margins of each 1254px asset.
+const portraitInk = { left: 14 / 1254, right: 1239 / 1254, top: 174 / 1254, bottom: 1149 / 1254 };
+const studioInk = { left: 17 / 1254, right: 1228 / 1254, top: 24 / 1254, bottom: 1230 / 1254 };
+const inkFloor = (angle: number, inkBounds: typeof portraitInk, fullScene: boolean) => {
   const radians = angle * Math.PI / 180;
-  return (inkBounds.bottom - 0.5) * Math.cos(radians) + Math.min(
+  return (inkBounds.bottom - 0.5) * Math.cos(radians) + (fullScene ? Math.max : Math.min)(
     (inkBounds.left - 0.5) * Math.sin(radians),
     (inkBounds.right - 0.5) * Math.sin(radians),
   );
@@ -77,7 +80,11 @@ export function IllustrationStory({
     let bounds = { height: 0, width: 0, start: 0, end: 1 };
     let origin = { x: 0, top: 0, size: 0 };
     let beats: Beat[] = [];
+    let journeyEnd = 1;
     const first = variant === "home" ? "projects" : "featured";
+    const fullScene = variant === "home";
+    const inkBounds = fullScene ? studioInk : portraitInk;
+    const floorInset = fullScene ? -8 : 1;
 
     const pose = (name: string): Pose => {
       const [x, scale, rotation, ink, line] = directions[name] ?? directions[first];
@@ -97,7 +104,7 @@ export function IllustrationStory({
       const left = Math.min(...corners.map(point => point.x));
       const right = Math.max(...corners.map(point => point.x));
       const top = Math.min(...corners.map(point => point.y));
-      const bottomEdge = inkFloor(angle);
+      const bottomEdge = inkFloor(angle, inkBounds, fullScene);
       const margin = mobile ? 8 : 16;
       const size = Math.max(1, Math.min(
         1400 * scale,
@@ -106,8 +113,8 @@ export function IllustrationStory({
       ));
       return {
         x: Math.max(margin - left * size, Math.min(bounds.width - margin - right * size, bounds.width * x)),
-        // Hide the asset's cut waist edge at the viewport bottom, including its white margin.
-        y: bounds.height - bottomEdge * size + 1,
+        // Keep the complete studio inside the screen; the portrait's cut waist meets its edge.
+        y: bounds.height - bottomEdge * size + floorInset,
         size,
         angle,
         ink: ink * (mobile ? 0.65 : 1),
@@ -131,6 +138,7 @@ export function IllustrationStory({
         end: Math.max(0, heroRect.bottom + scroll - offsetTop - height * 0.22),
       };
       bounds.end = Math.max(bounds.start + 160, bounds.end);
+      journeyEnd = Math.max(bounds.end + 1, document.documentElement.scrollHeight - height);
       origin = { x: imageRect.left - offsetLeft + imageRect.width / 2, top: imageRect.top + scroll - offsetTop + imageRect.height / 2, size };
       beats = [{ at: bounds.end, name: first, pose: pose(first) }];
       const targets = variant === "home"
@@ -158,6 +166,8 @@ export function IllustrationStory({
       element.dataset.storyProgress = "0";
       element.style.removeProperty("--story-hero-ink");
       element.style.removeProperty("--story-hero-detail");
+      element.style.removeProperty("--walk-mix");
+      walking?.suspend();
     };
     const draw = () => {
       frame = 0;
@@ -182,7 +192,7 @@ export function IllustrationStory({
           if (scroll < after.at) break;
         }
         // Keep the bottom aligned throughout interpolated chapter transitions too.
-        target.y = bounds.height - inkFloor(target.angle) * target.size + 1;
+        target.y = bounds.height - inkFloor(target.angle, inkBounds, fullScene) * target.size + floorInset;
       }
       element.dataset.storyMode = "animated";
       element.dataset.storyPhase = phase;
@@ -192,6 +202,15 @@ export function IllustrationStory({
       artwork.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) rotate(${target.angle}deg) scale(${target.size / 600}) translate(-50%, -50%)`;
       artwork.style.setProperty("--story-ink", String(progress > 0 ? target.ink : 0));
       artwork.style.setProperty("--story-line", String(progress > 0 ? target.line : 0));
+      const walkMix = walking?.draw({
+        scroll,
+        start: bounds.end + bounds.height * 0.1,
+        end: journeyEnd,
+        width: bounds.width,
+        height: bounds.height,
+        mobile: narrow.matches || !connection?.effectiveType,
+      }) ?? 0;
+      element.style.setProperty("--walk-mix", String(walkMix));
     };
     const schedule = () => {
       if (!disposed && allowed && visible && !document.hidden && ready && !frame)
@@ -218,12 +237,14 @@ export function IllustrationStory({
       cancelAnimationFrame(frame);
       frame = 0;
       if (!allowed) restore();
+      else if (document.hidden) walking?.suspend();
       else { dirty = true; loadSource(); schedule(); }
     };
+    const walking = variant === "home" ? createWalkingScene(element, schedule) : null;
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) invalidate();
-      else { cancelAnimationFrame(frame); frame = 0; }
+      else { cancelAnimationFrame(frame); frame = 0; walking?.suspend(); }
     });
     const resize = new ResizeObserver(invalidate);
     const mutation = new MutationObserver(() => {
@@ -256,6 +277,7 @@ export function IllustrationStory({
       visibility.disconnect();
       resize.disconnect();
       mutation.disconnect();
+      walking?.dispose();
       source.removeEventListener("load", loadSource);
       image.removeEventListener("load", loaded);
       image.removeEventListener("error", failed);
@@ -282,8 +304,10 @@ export function IllustrationStory({
             {/* The source is assigned only after the hero image loads. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img alt="" width={600} height={600} decoding="async" />
+            {variant === "home" && <WorkstationDisplay backdrop />}
             <div className="illustration-story-trace" />
           </div>
+          {variant === "home" && <WalkingScene />}
         </div>
       </div>
       <div className="illustration-story-content">{children}</div>
