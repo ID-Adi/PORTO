@@ -2,6 +2,7 @@ import { unstable_cache } from "next/cache";
 
 import { BLOG_CATEGORIES } from "@/features/public-data/blog-meta";
 import { BACKEND_URL } from "@/lib/backend-url";
+import { fetchWithDeadline } from "@/features/public-data/fetch-with-deadline";
 
 const PUBLIC_REVALIDATE_SECONDS = 60;
 const PUBLIC_STALE_SECONDS = 300;
@@ -61,6 +62,12 @@ function fallbackForPath(path: string): unknown {
 const fetchCachedPublicData = unstable_cache(
   async (backendUrl: string, path: string) => {
     const url = `${backendUrl.replace(/\/$/, "")}/api/public/${path}`;
+    if (isExperiencePath(path)) {
+      return fetchWithDeadline(url, {
+        timeout: 2500,
+        init: { cache: "no-store" },
+      });
+    }
     const response = await fetch(url, {
       headers: { Accept: "application/json" },
       cache: "no-store",
@@ -78,6 +85,15 @@ const fetchCachedPublicData = unstable_cache(
     tags: ["porto-public-data"],
   },
 );
+
+function isExperiencePath(path: string) {
+  return (
+    path === "home" ||
+    path === "blog" ||
+    path.startsWith("blog?") ||
+    path.startsWith("blog/")
+  );
+}
 
 export async function GET(request: Request, context: PublicRouteContext) {
   const { path: pathParts = [] } = await context.params;
@@ -102,6 +118,12 @@ export async function GET(request: Request, context: PublicRouteContext) {
     const data = await fetchCachedPublicData(BACKEND_URL, path);
     return Response.json(data, { headers: cacheHeaders });
   } catch (err) {
+    if (isExperiencePath(path)) {
+      return Response.json(
+        { error: "Public data temporarily unavailable" },
+        { status: 503, headers: { "Cache-Control": "no-store" } },
+      );
+    }
     console.error("[api/public] Falling back to empty data:", err);
     return Response.json(fallbackForPath(path), {
       headers: {

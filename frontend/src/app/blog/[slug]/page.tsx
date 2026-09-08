@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { siteConfig } from "@/config/site";
 import { normalizeImageUrl } from "@/lib/image-url";
-import { getPublicBlogPost } from "@/features/public-data/server";
+import { readPublicBlogPost } from "@/features/public-data/server";
 import { parseBlogTags } from "@/features/public-data/blog-meta";
 
 import { BlogPostView } from "./blog-post-view";
@@ -21,12 +21,20 @@ export async function generateMetadata({
   params,
 }: BlogPostPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const post = await getPublicBlogPost(slug);
+  const result = await readPublicBlogPost(slug);
+  if (!result.ok)
+    return {
+      title: "Artikel belum dapat dimuat",
+      description: "Koneksi sedang terganggu. Silakan coba kembali.",
+      robots: { index: false },
+    };
+  const post = result.data;
 
   if (!post) {
     return {
-      title: "Post not found",
+      title: "Artikel tidak ditemukan",
       description: "Artikel tidak ditemukan atau belum dipublikasikan.",
+      robots: { index: false },
     };
   }
 
@@ -76,7 +84,8 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
   const { slug } = await params;
 
   // JSON-LD BlogPosting untuk hasil kaya di mesin pencari.
-  const post = await getPublicBlogPost(slug);
+  const result = await readPublicBlogPost(slug);
+  const post = result.ok ? result.data : null;
   const jsonLd = post
     ? {
         "@context": "https://schema.org",
@@ -113,7 +122,11 @@ export default async function BlogPostPage({ params }: BlogPostPageProps) {
           }}
         />
       ) : null}
-      <BlogPostView slug={slug} initialPost={post ?? undefined} />
+      <BlogPostView
+        slug={slug}
+        initialPost={result.ok ? result.data : undefined}
+        initialError={!result.ok}
+      />
     </>
   );
 }

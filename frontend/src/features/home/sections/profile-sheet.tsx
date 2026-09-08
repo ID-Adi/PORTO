@@ -13,6 +13,7 @@ import {
   MapPin,
   Phone,
   User,
+  type LucideIcon,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -32,7 +33,11 @@ import {
   PanelTitleSup,
 } from "@/layout/panel";
 import { Icons } from "@/layout/icons";
-import type { ProfilePageContent, ReadingItem, TimelineItem } from "@/types/content";
+import type {
+  ProfilePageContent,
+  ReadingItem,
+  TimelineItem,
+} from "@/types/content";
 import { trpc } from "@/lib/trpc";
 import { CopyButton } from "@/components/common/copy-button";
 import { usePublicHome } from "@/features/public-data/client";
@@ -45,7 +50,9 @@ import {
   OverviewItemIcon,
   OverviewItemLink,
 } from "../components/overview-item";
-import { ProfileIntro } from "../components/profile-intro";
+import { HomeHero } from "@/features/experience/home-hero";
+import { DataNotice } from "@/features/experience/data-notice";
+import type { PublicHomeData } from "@/features/public-data/types";
 
 import { BlogShowcaseSection } from "./blog-showcase-section";
 import { ProjectsSection as DbProjectsSection } from "./projects-section";
@@ -56,9 +63,11 @@ import { SocialRailDbSection } from "./social-rail-section";
 
 type ProfileSheetProps = {
   content: ProfilePageContent;
+  initialHome?: PublicHomeData;
+  initialError?: boolean;
 };
 
-const overviewIconMap: Record<string, React.ElementType> = {
+const overviewIconMap: Record<string, LucideIcon> = {
   code: Code,
   lightbulb: Lightbulb,
   mapPin: MapPin,
@@ -73,10 +82,7 @@ const overviewIconMap: Record<string, React.ElementType> = {
 // recognition; 96px source scales down crisply to the 32px tile.
 const icons8 = (slug: string) => `https://img.icons8.com/color/96/${slug}.png`;
 
-export const socialBrands: Record<
-  string,
-  { src: string }
-> = {
+export const socialBrands: Record<string, { src: string }> = {
   X: { src: icons8("twitterx--v2") },
   GitHub: { src: icons8("github--v1") },
   LinkedIn: { src: icons8("linkedin") },
@@ -84,23 +90,6 @@ export const socialBrands: Record<
   Discord: { src: icons8("discord-logo") },
   YouTube: { src: icons8("youtube-play") },
 };
-
-function ProfileCover({ monogram }: { monogram: string }) {
-  return (
-    <section
-      className={cn(
-        "aspect-[2/1] border-x border-(--line) select-none sm:aspect-[3/1]",
-        "flex items-center justify-center text-black dark:text-white",
-        "screen-line-bottom after:-bottom-px",
-        "bg-[radial-gradient(var(--texture-fg)_1px,transparent_0)] bg-size-[10px_10px] bg-center"
-      )}
-    >
-      <div className="inline-flex h-14 w-28 items-center justify-center pl-[0.12em] font-mono text-[3rem] leading-none font-black tracking-[0.12em] sm:h-16 sm:w-32 sm:text-[3.35rem]">
-        {monogram}
-      </div>
-    </section>
-  );
-}
 
 function SectionSeparator() {
   return <div className="profile-divider" aria-hidden />;
@@ -123,14 +112,24 @@ function SectionAction({
 
   if (actionHref) {
     return (
-      <Button asChild className="profile-pill border-none" variant="ghost" size="sm">
+      <Button
+        asChild
+        className="profile-pill border-none"
+        variant="ghost"
+        size="sm"
+      >
         <Link href={actionHref}>{actionLabel}</Link>
       </Button>
     );
   }
 
   return (
-    <Button className="profile-pill border-none" variant="ghost" size="sm" type="button">
+    <Button
+      className="profile-pill border-none"
+      variant="ghost"
+      size="sm"
+      type="button"
+    >
       {actionLabel}
     </Button>
   );
@@ -178,11 +177,15 @@ export function FrameSection({
         <div className="flex items-center justify-between gap-4 py-4 sm:py-5">
           <PanelTitle>
             {title}
-            {typeof count === "number" ? <PanelTitleSup>({count})</PanelTitleSup> : null}
+            {typeof count === "number" ? (
+              <PanelTitleSup>({count})</PanelTitleSup>
+            ) : null}
           </PanelTitle>
           <SectionAction actionLabel={actionLabel} actionHref={actionHref} />
         </div>
-        {description ? <PanelDescription>{description}</PanelDescription> : null}
+        {description ? (
+          <PanelDescription>{description}</PanelDescription>
+        ) : null}
       </PanelHeader>
       {children}
     </Panel>
@@ -204,7 +207,12 @@ export function OverviewCell({
 }) {
   const Icon = overviewIconMap[icon];
   const href = getOverviewHref(icon, value);
-  const copyLabel = icon === "phone" ? "phone number" : icon === "mail" ? "email address" : value;
+  const copyLabel =
+    icon === "phone"
+      ? "phone number"
+      : icon === "mail"
+        ? "email address"
+        : value;
 
   let contentNode: React.ReactNode;
 
@@ -216,7 +224,11 @@ export function OverviewCell({
         className="text-[13px] tracking-tight"
         href={href}
         target={icon === "mapPin" || icon === "link" ? "_blank" : undefined}
-        rel={icon === "mapPin" || icon === "link" ? "noopener noreferrer" : undefined}
+        rel={
+          icon === "mapPin" || icon === "link"
+            ? "noopener noreferrer"
+            : undefined
+        }
       >
         {formatOverviewValue(icon, value)}
       </OverviewItemLink>
@@ -265,12 +277,22 @@ export function OverviewLeadRow({
 }
 
 const CREATIVE_TOOLS = [
-  "Premiere Pro", "After Effects", "CapCut", "Illustrator", "Photoshop",
-  "TikTok Ads", "Google Ads", "Meta Ads",
+  "Premiere Pro",
+  "After Effects",
+  "CapCut",
+  "Illustrator",
+  "Photoshop",
+  "TikTok Ads",
+  "Google Ads",
+  "Meta Ads",
 ];
 
 const ENGINEERING_TOOLS = [
-  "Next.js", "Node.js", "Prisma", "Flutter", "ERP Systems",
+  "Next.js",
+  "Node.js",
+  "Prisma",
+  "Flutter",
+  "ERP Systems",
 ];
 
 function AboutDomainTag({ label }: { label: string }) {
@@ -336,7 +358,11 @@ function AboutSection({ content }: { content: ProfilePageContent }) {
   );
 }
 
-function GitHubContributionsSection({ content }: { content: ProfilePageContent }) {
+function GitHubContributionsSection({
+  content,
+}: {
+  content: ProfilePageContent;
+}) {
   return (
     <Panel id="contributions">
       <h2 className="sr-only">GitHub Contributions</h2>
@@ -362,7 +388,9 @@ function StackSection({ content }: { content: ProfilePageContent }) {
               />
               <span>{item.name}</span>
               {item.version ? (
-                <span className="text-(--muted-foreground)">{item.version}</span>
+                <span className="text-(--muted-foreground)">
+                  {item.version}
+                </span>
               ) : null}
             </TooltipTrigger>
             <TooltipContent sideOffset={8}>
@@ -411,7 +439,8 @@ function BookmarksSection({
     staleTime: 5 * 60 * 1000,
   });
   const remoteReading = bookmarks ?? data;
-  const reading = remoteReading && remoteReading.length > 0 ? remoteReading : fallback;
+  const reading =
+    remoteReading && remoteReading.length > 0 ? remoteReading : fallback;
 
   return (
     <FrameSection
@@ -424,7 +453,9 @@ function BookmarksSection({
         {reading.map((item, index) => (
           <div
             key={`reading-${item.link}-${index}`}
-            className={index < reading.length - 1 ? "border-b border-(--line)" : ""}
+            className={
+              index < reading.length - 1 ? "border-b border-(--line)" : ""
+            }
           >
             <BookmarkItem item={item} />
           </div>
@@ -443,7 +474,7 @@ function BookmarkItem({ item }: { item: ReadingItem }) {
     <a
       className={cn(
         "flex items-center pr-2 transition-[background-color,color] hover:bg-muted/50",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--ring) focus-visible:ring-offset-2 focus-visible:ring-offset-background",
       )}
       href={href}
       target={isExternal ? "_blank" : undefined}
@@ -453,7 +484,7 @@ function BookmarkItem({ item }: { item: ReadingItem }) {
         className={cn(
           "mx-4 flex size-6 shrink-0 items-center justify-center rounded-lg select-none",
           "border border-(--muted-foreground)/15 bg-muted text-(--muted-foreground)",
-          "ring-1 ring-(--line) ring-offset-1 ring-offset-background [&_svg]:size-4"
+          "ring-1 ring-(--line) ring-offset-1 ring-offset-background [&_svg]:size-4",
         )}
       >
         <Bookmark strokeWidth={1.7} />
@@ -472,10 +503,7 @@ function BookmarkItem({ item }: { item: ReadingItem }) {
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[11px] text-(--muted-foreground)">
           <span>{item.domain || "PORTO"}</span>
-          <UiSeparator
-            className="h-3 bg-(--line)"
-            orientation="vertical"
-          />
+          <UiSeparator className="h-3 bg-(--line)" orientation="vertical" />
           <time dateTime={item.createdAt}>{dateLabel}</time>
         </div>
       </div>
@@ -524,62 +552,72 @@ function formatOverviewValue(icon: string, value: string) {
   return value;
 }
 
-export function ProfileSheet({ content }: ProfileSheetProps) {
-  const homeQuery = usePublicHome();
+export function ProfileSheet({
+  content,
+  initialHome,
+  initialError = false,
+}: ProfileSheetProps) {
+  const homeQuery = usePublicHome(initialHome);
   const homeData = homeQuery.data;
-  const settings = homeData?.settings ?? null;
-  const avatarUrl = settings?.avatarUrl ?? null;
-
+  const failed =
+    homeQuery.isError ||
+    (!homeData && (initialError || homeQuery.fetchStatus === "paused"));
   return (
-    <div className="*:[[id]]:scroll-mt-24">
-      <ProfileCover monogram={content.monogram} />
-      <ProfileIntro
-        avatarUrl={avatarUrl}
-        flipSentences={content.flipSentences}
-        name={content.name}
-        pronunciationText={content.pronunciationText}
-        settings={settings}
-        title={content.title}
-      />
-
-      <SectionSeparator />
+    <div className="experience-home *:[[id]]:scroll-mt-24">
+      <HomeHero content={content} settings={homeData?.settings} />
+      {failed && (
+        <DataNotice
+          pending={homeQuery.isFetching}
+          onRetry={() => void homeQuery.refetch()}
+        />
+      )}
       <OverviewDbSection rows={homeData?.overview ?? []} />
-      <MiniSeparator />
       <SocialRailDbSection socials={homeData?.socials ?? []} />
       <SectionSeparator />
-
-      <AboutSection content={content} />
-      <MiniSeparator />
-      <GitHubContributionsSection content={content} />
-      <SectionSeparator />
-      <StackSection content={content} />
-      <SectionSeparator />
-      <DbSkillsSection
-        isLoading={homeQuery.isLoading}
-        skills={homeData?.skills ?? []}
+      <DbProjectsSection
+        isLoading={homeQuery.isLoading && !failed}
+        projects={homeData?.projects ?? []}
       />
       <SectionSeparator />
+      <AboutSection content={content} />
+      <MiniSeparator />
+      <DbSkillsSection
+        isLoading={homeQuery.isLoading && !failed}
+        skills={homeData?.skills ?? []}
+      />
+      <StackSection content={content} />
+      <SectionSeparator />
       <BlogShowcaseSection
-        isLoading={homeQuery.isLoading}
+        isLoading={homeQuery.isLoading && !failed}
         posts={homeData?.blog ?? []}
       />
       <SectionSeparator />
       <DbExperienceSection
         companies={homeData?.experience ?? []}
-        isLoading={homeQuery.isLoading}
+        isLoading={homeQuery.isLoading && !failed}
       />
-      <SectionSeparator />
-      <DbProjectsSection
-        isLoading={homeQuery.isLoading}
-        projects={homeData?.projects ?? []}
-      />
+      <MiniSeparator />
+      <GitHubContributionsSection content={content} />
       <SectionSeparator />
       <BookmarksSection
         bookmarks={homeData?.bookmarks ?? []}
-        isLoading={homeQuery.isLoading}
+        isLoading={homeQuery.isLoading && !failed}
         items={content.bookmarks}
       />
-      <SectionSeparator />
+      <section className="experience-contact" id="contact">
+        <span className="experience-kicker">THE NEXT CHAPTER</span>
+        <h2>
+          Have something
+          <br />
+          in mind?
+        </h2>
+        <Button asChild size="lg">
+          <Link href="/contact">
+            Let’s talk
+            <ArrowUpRight data-icon="inline-end" />
+          </Link>
+        </Button>
+      </section>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
+import { fetchWithDeadline, PublicDataError } from "./fetch-with-deadline";
 
 import type {
   BlogCategory,
@@ -15,6 +16,18 @@ import type {
 } from "./types";
 
 const PUBLIC_DATA_STALE_MS = 60_000;
+const experienceQueryOptions = {
+  staleTime: PUBLIC_DATA_STALE_MS,
+  refetchOnMount: true,
+  refetchOnReconnect: true,
+  retry: (count: number, error: Error) =>
+    count < 1 &&
+    !(
+      error instanceof PublicDataError &&
+      error.status >= 400 &&
+      error.status < 500
+    ),
+};
 
 async function fetchPublicData<T>(path: string): Promise<T> {
   const response = await fetch(`/api/public/${path}`, {
@@ -28,11 +41,13 @@ async function fetchPublicData<T>(path: string): Promise<T> {
   return (await response.json()) as T;
 }
 
-export function usePublicHome() {
+export function usePublicHome(initialHome?: PublicHomeData) {
   return useQuery({
     queryKey: ["public-data", "home"],
-    queryFn: () => fetchPublicData<PublicHomeData>("home"),
-    staleTime: PUBLIC_DATA_STALE_MS,
+    queryFn: ({ signal }) =>
+      fetchWithDeadline<PublicHomeData>("/api/public/home", { signal }),
+    initialData: initialHome,
+    ...experienceQueryOptions,
   });
 }
 
@@ -83,25 +98,33 @@ export function usePublicBlogPosts(
 ) {
   return useQuery({
     queryKey: ["public-data", "blog", category ?? "all"],
-    queryFn: () =>
-      fetchPublicData<PublicBlogPost[]>(
-        category ? `blog?category=${category}` : "blog",
+    queryFn: ({ signal }) =>
+      fetchWithDeadline<PublicBlogPost[]>(
+        category ? `/api/public/blog?category=${category}` : "/api/public/blog",
+        { signal },
       ),
     enabled: options?.enabled ?? true,
     initialData: options?.initialData,
-    staleTime: PUBLIC_DATA_STALE_MS,
+    ...experienceQueryOptions,
   });
 }
 
-export function usePublicBlogPost(slug: string, initialPost?: PublicBlogPost) {
+export function usePublicBlogPost(
+  slug: string,
+  initialPost?: PublicBlogPost | null,
+) {
   return useQuery({
     // Segmen "blog-post" (bukan "blog") agar slug seperti "global"/"learning"
     // tidak bertabrakan dengan cache list per kategori di atas.
     queryKey: ["public-data", "blog-post", slug],
-    queryFn: () => fetchPublicData<PublicBlogPost | null>(`blog/${encodeURIComponent(slug)}`),
+    queryFn: ({ signal }) =>
+      fetchWithDeadline<PublicBlogPost | null>(
+        `/api/public/blog/${encodeURIComponent(slug)}`,
+        { signal },
+      ),
     enabled: Boolean(slug),
     initialData: initialPost,
-    staleTime: PUBLIC_DATA_STALE_MS,
+    ...experienceQueryOptions,
   });
 }
 

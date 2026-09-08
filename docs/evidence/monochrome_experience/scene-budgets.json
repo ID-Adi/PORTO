@@ -1,0 +1,77 @@
+[
+  {
+    "path": "/",
+    "calls": 4,
+    "triangles": 864,
+    "canvasCount": 1,
+    "deferredGzip": 240968,
+    "bundles": [
+      {
+        "file": "/_next/static/chunks/b19bb45c.2831b9839b0ac447.js",
+        "gzip": 87333
+      },
+      {
+        "file": "/_next/static/chunks/375a538c.c5efd005d18b0532.js",
+        "gzip": 100419
+      },
+      {
+        "file": "/_next/static/chunks/b72301a2.e1d386154d3834e8.js",
+        "gzip": 46278
+      },
+      {
+        "file": "/_next/static/chunks/8460.01682341597d6f2b.js",
+        "gzip": 6938
+      }
+    ]
+  },
+  {
+    "path": "/blog",
+    "calls": 7,
+    "triangles": 900,
+    "canvasCount": 1,
+    "deferredGzip": 240968,
+    "bundles": [
+      {
+        "file": "/_next/static/chunks/b19bb45c.2831b9839b0ac447.js",
+        "gzip": 87333
+      },
+      {
+        "file": "/_next/static/chunks/375a538c.c5efd005d18b0532.js",
+        "gzip": 100419
+      },
+      {
+        "file": "/_next/static/chunks/b72301a2.e1d386154d3834e8.js",
+        "gzip": 46278
+      },
+      {
+        "file": "/_next/static/chunks/8460.01682341597d6f2b.js",
+        "gzip": 6938
+      }
+    ]
+  },
+  {
+    "path": "/blog/architecture-without-the-wait",
+    "calls": 7,
+    "triangles": 900,
+    "canvasCount": 1,
+    "deferredGzip": 240968,
+    "bundles": [
+      {
+        "file": "/_next/static/chunks/b19bb45c.2831b9839b0ac447.js",
+        "gzip": 87333
+      },
+      {
+        "file": "/_next/static/chunks/375a538c.c5efd005d18b0532.js",
+        "gzip": 100419
+      },
+      {
+        "file": "/_next/static/chunks/b72301a2.e1d386154d3834e8.js",
+        "gzip": 46278
+      },
+      {
+        "file": "/_next/static/chunks/8460.01682341597d6f2b.js",
+        "gzip": 6938
+      }
+    ]
+  }
+]

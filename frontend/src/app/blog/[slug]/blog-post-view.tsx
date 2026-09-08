@@ -27,7 +27,11 @@ import { BlogPostSkeleton } from "@/components/skeletons/blog-post-skeleton";
 import { usePublicBlogPost } from "@/features/public-data/client";
 import { parseBlogTags } from "@/features/public-data/blog-meta";
 import type { PublicBlogPost } from "@/features/public-data/types";
-import { TOCMinimap, type TOCItemType } from "@/components/toc-minimap";
+import { ProgressiveImage } from "@/features/experience/progressive-image";
+import { Sculpture } from "@/features/experience/sculpture";
+import { DataNotice } from "@/features/experience/data-notice";
+import { ReadingProgress } from "@/features/experience/reading-progress";
+import type { TOCItemType } from "@/components/toc-minimap";
 
 function extractTOC(markdown: string): TOCItemType[] {
   const items: TOCItemType[] = [];
@@ -138,21 +142,47 @@ const toValidDate = (value: string | Date | null | undefined) => {
 export function BlogPostView({
   slug,
   initialPost,
+  initialError = false,
 }: {
   slug: string;
   // Hasil fetch server (page.tsx) — jadi initialData React Query supaya konten
   // langsung ter-render di HTML awal tanpa skeleton + fetch ulang.
-  initialPost?: PublicBlogPost;
+  initialPost?: PublicBlogPost | null;
+  initialError?: boolean;
 }) {
-  const { data: post, isLoading } = usePublicBlogPost(slug, initialPost);
+  const query = usePublicBlogPost(slug, initialPost);
+  const { data: post, isLoading } = query;
+  const failed =
+    query.isError ||
+    (post === undefined && (initialError || query.fetchStatus === "paused"));
 
   const content = post?.content ?? "";
   const toc = useMemo(() => (content ? extractTOC(content) : []), [content]);
   const tags = useMemo(() => parseBlogTags(post?.meta), [post?.meta]);
 
+  if (failed && !post)
+    return (
+      <SiteShell variant="experience">
+        <div className="page-frame experience-journal">
+          <header className="experience-article-heading">
+            <span className="experience-kicker">THE JOURNAL</span>
+            <h1>Connection interrupted.</h1>
+          </header>
+          <DataNotice
+            title="Artikel belum dapat dimuat"
+            pending={query.isFetching}
+            onRetry={() => void query.refetch()}
+          />
+          <Link className="profile-link inline-block p-6" href="/blog">
+            Back to articles
+          </Link>
+        </div>
+      </SiteShell>
+    );
+
   if (isLoading) {
     return (
-      <SiteShell>
+      <SiteShell variant="experience">
         <div className="page-frame border-x border-(--line)">
           <BlogPostSkeleton />
         </div>
@@ -162,10 +192,10 @@ export function BlogPostView({
 
   if (!post) {
     return (
-      <SiteShell>
+      <SiteShell variant="experience">
         <div className="page-frame border-x border-(--line)">
           <div className="flex flex-col items-center justify-center py-24 text-center">
-            <h1 className="text-lg font-semibold">Post not found</h1>
+            <h1 className="text-lg font-semibold">Artikel tidak ditemukan</h1>
             <p className="mt-1 text-sm text-(--muted-foreground)">
               Artikel tidak ditemukan atau belum dipublikasikan.
             </p>
@@ -178,9 +208,17 @@ export function BlogPostView({
   const displayDate = toValidDate(post.publishedAt ?? post.createdAt);
 
   return (
-    <SiteShell>
+    <SiteShell variant="experience">
       <div className="page-frame border-x border-(--line)">
         <article>
+          <ReadingProgress />
+          {failed && (
+            <DataNotice
+              title="Pembaruan artikel tertunda"
+              pending={query.isFetching}
+              onRetry={() => void query.refetch()}
+            />
+          )}
           {/* Back link */}
           <div className="screen-line-bottom px-4 py-3 sm:px-5">
             <Link
@@ -193,62 +231,98 @@ export function BlogPostView({
           </div>
 
           {/* Header */}
-          <header className="screen-line-bottom px-4 py-6 sm:px-5">
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-(--muted-foreground)">
-                <Calendar className="size-3 shrink-0" />
-                {displayDate ? (
-                  <time dateTime={displayDate.toISOString()}>
-                    {displayDate.toLocaleDateString("id-ID", {
-                      year: "numeric",
-                      month: "long",
-                      day: "numeric",
-                    })}
-                  </time>
-                ) : (
-                  <span>Tanggal tidak tersedia</span>
-                )}
+          <header className="experience-article-header">
+            <div className="experience-article-heading">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-(--muted-foreground)">
+                  <Calendar className="size-3 shrink-0" />
+                  {displayDate ? (
+                    <time dateTime={displayDate.toISOString()}>
+                      {displayDate.toLocaleDateString("id-ID", {
+                        year: "numeric",
+                        month: "long",
+                        day: "numeric",
+                      })}
+                    </time>
+                  ) : (
+                    <span>Tanggal tidak tersedia</span>
+                  )}
+                </div>
+                {/* Share artikel */}
+                <ShareMenu
+                  slug={post.slug}
+                  title={post.title}
+                  size="md"
+                  className="shrink-0"
+                />
               </div>
-              {/* Share artikel */}
-              <ShareMenu
-                slug={post.slug}
-                title={post.title}
-                size="md"
-                className="shrink-0"
+              <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+                {post.title}
+              </h1>
+              {post.description ? (
+                <p className="mt-2 max-w-lg text-sm leading-relaxed text-(--muted-foreground)">
+                  {post.description}
+                </p>
+              ) : null}
+              {tags.length > 0 ? (
+                <div className="scrollbar-none mt-3 flex max-w-full items-center gap-1.5 overflow-x-auto">
+                  {tags.map((tag) => (
+                    <span
+                      key={tag}
+                      className="inline-flex shrink-0 items-center rounded-full border border-(--line) bg-(--muted)/40 px-2 py-0.5 font-mono text-[10px] whitespace-nowrap text-(--muted-foreground)"
+                    >
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+            <Sculpture variant="journal" compact />
+          </header>
+          {post.coverUrl && (
+            <div className="experience-article-cover">
+              <ProgressiveImage
+                src={post.coverUrl}
+                alt={post.title}
+                aspectRatio="16 / 9"
+                fit="contain"
               />
             </div>
-            <h1 className="mt-3 font-heading text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
-              {post.title}
-            </h1>
-            {post.description ? (
-              <p className="mt-2 max-w-lg text-sm leading-relaxed text-(--muted-foreground)">
-                {post.description}
-              </p>
-            ) : null}
-            {tags.length > 0 ? (
-              <div className="scrollbar-none mt-3 flex max-w-full items-center gap-1.5 overflow-x-auto">
-                {tags.map((tag) => (
-                  <span
-                    key={tag}
-                    className="inline-flex shrink-0 items-center rounded-full border border-(--line) bg-(--muted)/40 px-2 py-0.5 font-mono text-[10px] whitespace-nowrap text-(--muted-foreground)"
-                  >
-                    {tag}
-                  </span>
+          )}
+          {toc.length > 0 && (
+            <details className="experience-mobile-toc">
+              <summary>Dalam artikel ini</summary>
+              <nav aria-label="Daftar isi artikel">
+                {toc.map((item) => (
+                  <a key={item.url} href={item.url}>
+                    {item.title}
+                  </a>
                 ))}
-              </div>
-            ) : null}
-          </header>
+              </nav>
+            </details>
+          )}
 
           {/* Content + TOC */}
           <div className="relative flex">
             {/* Main content */}
-            <div className="min-w-0 flex-1 px-4 py-8 sm:px-5">
+            <div
+              id="article-content"
+              className="experience-article-content min-w-0 flex-1 px-4 py-8 sm:px-5"
+            >
               {post.content ? (
                 <div className="prose prose-sm prose-zinc max-w-none dark:prose-invert prose-headings:font-heading prose-headings:tracking-tight prose-h2:mt-8 prose-h2:text-lg prose-h3:mt-6 prose-h3:text-base prose-p:leading-relaxed prose-pre:rounded-none prose-pre:border prose-pre:border-(--line) prose-pre:bg-(--surface) prose-code:text-xs prose-li:leading-relaxed prose-table:my-0">
                   <ReactMarkdown
                     remarkPlugins={remarkPlugins}
                     rehypePlugins={rehypePlugins}
                     components={{
+                      img: ({ src, alt }) => (
+                        <ProgressiveImage
+                          src={typeof src === "string" ? src : null}
+                          alt={alt ?? "Illustration"}
+                          fit="contain"
+                          aspectRatio="16 / 10"
+                        />
+                      ),
                       h2: ({ children, ...props }) => {
                         const text = getPlainText(children);
                         const Icon = getHeadingIcon(text);
@@ -284,13 +358,15 @@ export function BlogPostView({
                         <a
                           {...props}
                           href={href}
-                          target={href?.startsWith("http") ? "_blank" : undefined}
+                          target={
+                            href?.startsWith("http") ? "_blank" : undefined
+                          }
                           rel={
                             href?.startsWith("http")
                               ? "noreferrer noopener"
                               : undefined
                           }
-                          className="font-medium text-blue-600 underline underline-offset-4 transition-colors hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                          className="font-medium text-foreground underline underline-offset-4 transition-colors"
                         >
                           {children}
                         </a>
@@ -337,7 +413,12 @@ export function BlogPostView({
                           {children}
                         </blockquote>
                       ),
-                      code: ({ children, className, node: _node, ...props }) => {
+                      code: ({
+                        children,
+                        className,
+                        node: _node,
+                        ...props
+                      }) => {
                         if (isBlockCode(className)) {
                           return (
                             <code
@@ -363,9 +444,9 @@ export function BlogPostView({
                           ? children.find(isValidElement)
                           : children;
                         const text = getPlainText(children);
-                        const className = isValidElement<{ className?: string }>(
-                          codeEl,
-                        )
+                        const className = isValidElement<{
+                          className?: string;
+                        }>(codeEl)
                           ? codeEl.props.className
                           : undefined;
                         const diagram = isDiagramBlock(text, className);
@@ -415,7 +496,17 @@ export function BlogPostView({
             {toc.length > 0 ? (
               <aside className="hidden shrink-0 pr-4 pt-8 lg:block sm:pr-5">
                 <div className="sticky top-24">
-                  <TOCMinimap items={toc} />
+                  <nav
+                    aria-label="Daftar isi artikel"
+                    className="experience-toc-nav"
+                  >
+                    <span className="experience-kicker">ON THIS PAGE</span>
+                    {toc.map((item) => (
+                      <a key={item.url} href={item.url} data-depth={item.depth}>
+                        {item.title}
+                      </a>
+                    ))}
+                  </nav>
                 </div>
               </aside>
             ) : null}

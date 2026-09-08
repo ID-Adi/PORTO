@@ -1,4 +1,4 @@
-import { getPublicBlogPosts } from "@/features/public-data/server";
+import { readPublicBlogPosts } from "@/features/public-data/server";
 import { createRouteMetadata } from "@/lib/seo";
 
 import { BlogPageClient } from "./blog-page-client";
@@ -16,7 +16,12 @@ export default async function BlogPage() {
   // Prefetch list kategori default (global) di server — ISR 60 detik — supaya
   // HTML awal berisi daftar artikel, bukan skeleton. Saat fetch gagal, client
   // component fallback ke fetch sendiri.
-  const initialPosts = await getPublicBlogPosts("global");
+  const result = await readPublicBlogPosts("global");
 
-  return <BlogPageClient initialPosts={initialPosts ?? undefined} />;
+  return (
+    <BlogPageClient
+      initialPosts={result.ok ? result.data : undefined}
+      initialError={!result.ok}
+    />
+  );
 }

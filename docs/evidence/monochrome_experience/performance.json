@@ -1,0 +1,152 @@
+{
+  "environment": {
+    "browser": "Chromium headless",
+    "viewport": [
+      390,
+      844
+    ],
+    "cpuThrottle": 4,
+    "latencyMs": 80,
+    "downloadBytesPerSecond": 500000,
+    "uploadBytesPerSecond": 125000,
+    "backend": "local fixture",
+    "baselineSamples": 1,
+    "finalSamples": 3
+  },
+  "summary": [
+    {
+      "path": "/",
+      "baseline": {
+        "path": "/",
+        "lcp": 2572,
+        "cls": 0.01728962247144678,
+        "interaction": 144,
+        "initialJsGzip": 394760
+      },
+      "after": {
+        "lcp": 952,
+        "lcpRange": [
+          880,
+          2700
+        ],
+        "cls": 0,
+        "interactionMax": 88,
+        "initialJsGzip": 397001,
+        "initialJsDelta": 2241
+      }
+    },
+    {
+      "path": "/blog",
+      "baseline": {
+        "path": "/blog",
+        "lcp": 740,
+        "cls": 0,
+        "interaction": 88,
+        "initialJsGzip": 346896
+      },
+      "after": {
+        "lcp": 724,
+        "lcpRange": [
+          716,
+          736
+        ],
+        "cls": 0,
+        "interactionMax": 16,
+        "initialJsGzip": 348512,
+        "initialJsDelta": 1616
+      }
+    },
+    {
+      "path": "/blog/architecture-without-the-wait",
+      "baseline": {
+        "path": "/blog/architecture-without-the-wait",
+        "lcp": 836,
+        "cls": 0,
+        "interaction": 160,
+        "initialJsGzip": 463998
+      },
+      "after": {
+        "lcp": 1188,
+        "lcpRange": [
+          1180,
+          1196
+        ],
+        "cls": 0,
+        "interactionMax": 56,
+        "initialJsGzip": 458539,
+        "initialJsDelta": -5459
+      }
+    }
+  ],
+  "runs": [
+    [
+      {
+        "path": "/",
+        "lcp": 2700,
+        "cls": 0,
+        "interaction": 88,
+        "initialJsGzip": 397001
+      },
+      {
+        "path": "/blog",
+        "lcp": 736,
+        "cls": 0,
+        "interaction": 16,
+        "initialJsGzip": 348512
+      },
+      {
+        "path": "/blog/architecture-without-the-wait",
+        "lcp": 1180,
+        "cls": 0,
+        "interaction": 56,
+        "initialJsGzip": 458539
+      }
+    ],
+    [
+      {
+        "path": "/",
+        "lcp": 952,
+        "cls": 0,
+        "interaction": 40,
+        "initialJsGzip": 397001
+      },
+      {
+        "path": "/blog",
+        "lcp": 724,
+        "cls": 0,
+        "interaction": 16,
+        "initialJsGzip": 348512
+      },
+      {
+        "path": "/blog/architecture-without-the-wait",
+        "lcp": 1188,
+        "cls": 0,
+        "interaction": 32,
+        "initialJsGzip": 458539
+      }
+    ],
+    [
+      {
+        "path": "/",
+        "lcp": 880,
+        "cls": 0,
+        "interaction": 40,
+        "initialJsGzip": 397001
+      },
+      {
+        "path": "/blog",
+        "lcp": 716,
+        "cls": 0,
+        "interaction": 16,
+        "initialJsGzip": 348512
+      },
+      {
+        "path": "/blog/architecture-without-the-wait",
+        "lcp": 1196,
+        "cls": 0,
+        "interaction": 32,
+        "initialJsGzip": 458539
+      }
+    ]
+  ]
+}

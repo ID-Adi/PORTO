@@ -1,0 +1,57 @@
+TAP version 13
+# Subtest: 3D respects reduced motion, data saving and unavailable capabilities
+ok 1 - 3D respects reduced motion, data saving and unavailable capabilities
+  ---
+  duration_ms: 0.531993
+  type: 'test'
+  ...
+# Subtest: slow frames degrade once, then settle on the permanent fallback
+ok 2 - slow frames degrade once, then settle on the permanent fallback
+  ---
+  duration_ms: 0.11989
+  type: 'test'
+  ...
+# Subtest: fetch deadline covers the response body, not just the headers
+ok 3 - fetch deadline covers the response body, not just the headers
+  ---
+  duration_ms: 20.739204
+  type: 'test'
+  ...
+# Subtest: cancelled queries abort transport; HTTP failures never become empty success
+ok 4 - cancelled queries abort transport; HTTP failures never become empty success
+  ---
+  duration_ms: 0.817897
+  type: 'test'
+  ...
+# Subtest: cancellation after start interrupts the body and clears the deadline
+ok 5 - cancellation after start interrupts the body and clears the deadline
+  ---
+  duration_ms: 9.793233
+  type: 'test'
+  ...
+1..5
+# tests 5
+# suites 0
+# pass 5
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 113.936011
+# start of coverage report
+# -------------------------------------------------------------------------------
+# file                           | line % | branch % | funcs % | uncovered lines
+# -------------------------------------------------------------------------------
+# frontend                       |        |          |         |
+#  src                           |        |          |         |
+#   features                     |        |          |         |
+#    experience                  |        |          |         |
+#     scene-policy.ts            | 100.00 |   100.00 |  100.00 |
+#    public-data                 |        |          |         |
+#     fetch-with-deadline.ts     | 100.00 |    94.12 |  100.00 |
+#  tests                         |        |          |         |
+#   experience-policy.test.mjs   |  98.91 |   100.00 |   94.44 | 61
+# -------------------------------------------------------------------------------
+# all files                      |  99.38 |    98.15 |   96.00 |
+# -------------------------------------------------------------------------------
+# end of coverage report
