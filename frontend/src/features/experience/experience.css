@@ -394,6 +394,26 @@ body:has(.experience-shell) #nprogress .peg {
     opacity: calc(var(--walk-mix, 0) * 0.23);
   }
 }
+/* Home mobile keeps only a fixed skyline; no workstation or walking sprite. */
+@media (max-width: 767px) {
+  .illustration-story[data-story-variant="home"] :is(.illustration-hero-studio, .illustration-story-backdrop) {
+    display: none;
+  }
+  .illustration-story[data-story-variant="home"]::before {
+    content: "";
+    position: fixed;
+    inset: 52% 0 0;
+    z-index: 0;
+    pointer-events: none;
+    background: url("/illustrations/manga-city-mobile.webp") center bottom / cover no-repeat;
+    opacity: 0.12;
+    mix-blend-mode: multiply;
+  }
+  .dark .illustration-story[data-story-variant="home"]::before {
+    filter: invert(1);
+    mix-blend-mode: screen;
+  }
+}
 .illustration-story[data-story-mode="animated"] .illustration-story-backdrop {
   visibility: visible;
 }
@@ -484,6 +504,21 @@ body:has(.experience-shell) #nprogress .peg {
   .illustration-registration {
     inset: 14px;
   }
+}
+/* Register the journal portrait's cropped waist to the panel's bottom rule.
+   The source has 104px of white padding below the ink on a 1254px canvas. */
+.experience-journal-header .illustration-composition {
+  bottom: 0;
+  container-type: size;
+  transform: none;
+}
+.experience-journal-header .illustration-portrait.experience-image {
+  inset: auto;
+  left: calc(50% - min(50cqw, 50cqh));
+  bottom: calc(min(100cqw, 100cqh) * -0.0829346);
+  width: min(100cqw, 100cqh);
+  height: min(100cqw, 100cqh);
+  transform: none;
 }
 .sculpture {
   --scroll-progress: 0;

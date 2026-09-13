@@ -68,6 +68,7 @@ export function IllustrationStory({
     if (!element || !content || !hero || !source || !backdrop || !viewport || !artwork || !image) return;
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const mobileHome = matchMedia("(max-width: 767px)");
     const narrow = matchMedia("(max-width: 767px), (pointer: coarse)");
     const connection = (navigator as Navigator & { connection?: Connection }).connection;
     const visualViewport = window.visualViewport;
@@ -272,7 +273,7 @@ export function IllustrationStory({
     };
     const failed = () => { ready = false; restore(); };
     const refresh = () => {
-      allowed = !reduced.matches && navigator.onLine && !connection?.saveData && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
+      allowed = !(fullScene && mobileHome.matches) && !reduced.matches && navigator.onLine && !connection?.saveData && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
       cancelAnimationFrame(frame);
       frame = 0;
       if (!allowed) restore();
@@ -299,6 +300,7 @@ export function IllustrationStory({
     image.addEventListener("error", failed);
     reduced.addEventListener("change", refresh);
     narrow.addEventListener("change", invalidate);
+    mobileHome.addEventListener("change", refresh);
     connection?.addEventListener("change", refresh);
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", invalidate);
@@ -322,6 +324,7 @@ export function IllustrationStory({
       image.removeEventListener("error", failed);
       reduced.removeEventListener("change", refresh);
       narrow.removeEventListener("change", invalidate);
+      mobileHome.removeEventListener("change", refresh);
       connection?.removeEventListener("change", refresh);
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", invalidate);
@@ -336,7 +339,7 @@ export function IllustrationStory({
   }, [variant]);
 
   return (
-    <div ref={root} className={`illustration-story ${className}`} data-story-mode="static" data-story-phase="hero" data-story-progress="0">
+    <div ref={root} className={`illustration-story ${className}`} data-story-variant={variant} data-story-mode="static" data-story-phase="hero" data-story-progress="0">
       <div className="illustration-story-backdrop" aria-hidden="true">
         <div className="illustration-story-viewport">
           <div className="illustration-story-artwork">

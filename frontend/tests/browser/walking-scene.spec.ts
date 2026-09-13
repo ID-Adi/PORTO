@@ -49,8 +49,8 @@ test("walk loads after the hero, cycles all eight frames, flips only the charact
   expect(requests).toHaveLength(2);
 });
 
-test("city and whole walking figure fit desktop, mobile and landscape in both themes", async ({ page }) => {
-  for (const [width, height] of [[360, 800], [390, 844], [768, 900], [1440, 1000], [844, 390]]) {
+test("city and whole walking figure fit tablet, desktop and landscape in both themes", async ({ page }) => {
+  for (const [width, height] of [[768, 900], [1440, 1000], [844, 390]]) {
     await page.setViewportSize({ width, height });
     await enterCity(page);
     for (const theme of ["light", "dark"]) {
@@ -75,28 +75,35 @@ test("city and whole walking figure fit desktop, mobile and landscape in both th
   }
 });
 
-test("touch uses smaller assets and reduced motion suspends the scene immediately", async ({ browser }) => {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-  const page = await context.newPage();
+test("mobile hides workstation and walker, keeps city fixed, and restores desktop on resize", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
   const requests: string[] = [];
   page.on("request", request => { if (assetPattern.test(request.url())) requests.push(request.url()); });
-  await page.goto(`${process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100"}/#about`);
-  const scene = page.locator(".illustration-walk");
-  await expect(scene).toHaveAttribute("data-walk-state", "ready");
-  expect(requests).toHaveLength(2);
-  expect(requests.every(url => url.endsWith("-mobile.webp"))).toBe(true);
+  await page.goto("/");
+  const story = page.locator(".illustration-story");
+  await expect(story).toHaveAttribute("data-story-mode", "static");
+  await expect(page.locator(".illustration-hero-studio")).toBeHidden();
+  await expect(page.locator(".illustration-story-backdrop")).toBeHidden();
+  const skyline = () => story.evaluate(el => {
+    const css = getComputedStyle(el, "::before");
+    return [css.position, css.top, css.height, css.transform, css.backgroundImage];
+  });
+  const before = await skyline();
+  expect(before[0]).toBe("fixed");
+  expect(before[3]).toBe("none");
+  expect(before[4]).toContain("manga-city-mobile.webp");
+  await page.locator("#about").evaluate(el => el.scrollIntoView());
+  await page.waitForTimeout(150);
+  expect(await skyline()).toEqual(before);
+  expect(requests.some(url => url.includes("walk-atlas"))).toBe(false);
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await expect(story).toHaveAttribute("data-story-mode", "animated");
+  await expect(page.locator(".illustration-walk")).toHaveAttribute("data-walk-state", "ready");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(story).toHaveAttribute("data-story-mode", "static");
+  await expect(page.locator(".illustration-story-backdrop")).toBeHidden();
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(page.locator(".illustration-story-backdrop")).toHaveCSS("visibility", "hidden");
-  const frame = await scene.getAttribute("data-walk-frame");
-  await page.evaluate(() => scrollBy(0, -200));
-  await page.waitForTimeout(100);
-  await expect(scene).toHaveAttribute("data-walk-frame", frame!);
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(page.locator(".illustration-story-backdrop")).toHaveCSS("visibility", "visible");
-  expect(requests).toHaveLength(2);
-  await page.getByRole("button", { name: "Search", exact: true }).tap();
-  await expect(page.getByRole("dialog")).toBeVisible();
-  await context.close();
+  expect(await skyline()).toEqual(before);
 });
 
 for (const mode of ["save-data", "3g", "reduced", "offline"]) {
