@@ -34,7 +34,7 @@ Menampilkan daftar flag yang didukung oleh script.
 
 ## Tampilan Terminal
 
-Output memakai gaya monokrom: header target deploy, tujuh tahap bernomor, label `INFO` / `OK` / `WARN` / `SKIP` / `FAIL`, durasi tiap tahap, dan ringkasan service, commit, serta backup.
+Output memakai gaya modern: wordmark PORTO bergradasi, tujuh tahap bernomor dengan bar progres dan jam dinding, prefix tiap baris `[HH:MM:SS +mm:ss]` (jam + durasi sejak mulai), glyph `▸` / `✓` / `⚠` / `✗`, ringkasan pull ala `git pull` (commit baru + file `+/-`), serta ringkasan akhir berisi chip status service, commit, backup, dan URL live.
 
 Lihat contoh tampilan tanpa menjalankan Docker, Git, membaca `.env`, atau menyentuh database:
 
@@ -43,7 +43,14 @@ Lihat contoh tampilan tanpa menjalankan Docker, Git, membaca `.env`, atau menyen
 ./deploy.sh --preview --skip-backend
 ```
 
-Health check memperbarui satu baris pada terminal interaktif. Saat output dialihkan ke file/pipeline, script mencetak progres berkala tanpa ANSI. Log asli build dan service tetap ditampilkan agar penyebab kegagalan dapat ditelusuri. Kegagalan command juga menampilkan tahap yang terhenti, exit code, dan durasi.
+Pada terminal interaktif, perintah panjang (build, pg_dump, health check) tampil sebagai satu baris spinner + durasi; output mentahnya ditangkap ke file log dan hanya dicetak (60 baris terakhir, path log lengkap disebut) bila perintah gagal. Saat output dialihkan ke file/pipeline, script berjalan tanpa animasi dan output mentah di-stream utuh. Kegagalan command juga menampilkan tahap yang terhenti, exit code, dan durasi.
+
+Ingin melihat output mentah docker/git secara langsung di terminal interaktif:
+
+```bash
+./deploy.sh --verbose
+DEPLOY_VERBOSE=1 ./deploy.sh
+```
 
 Matikan penekanan ANSI pada pesan script secara eksplisit:
 
@@ -171,6 +178,7 @@ Kombinasi ini ditolak karena tidak ada service yang akan dideploy.
 | Lihat bantuan | `./deploy.sh --help` |
 | Preview tampilan saja | `./deploy.sh --preview` |
 | Pesan script tanpa ANSI | `./deploy.sh --no-color` |
+| Output mentah tanpa spinner | `./deploy.sh --verbose` |
 | Frontend saja | `./deploy.sh --skip-backend` |
 | Backend saja | `./deploy.sh --skip-frontend` |
 | Deploy kode lokal | `./deploy.sh --skip-pull` |
