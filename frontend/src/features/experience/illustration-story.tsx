@@ -87,6 +87,8 @@ export function IllustrationStory({
     const fullScene = variant === "home";
     const inkBounds = fullScene ? studioInk : portraitInk;
     const floorInset = fullScene ? -8 : 1;
+    // Home: ilustrasi studio tetap diam di hero (tanpa transisi scroll ke backdrop).
+    const travels = !fullScene;
 
     const pose = (name: string): Pose => {
       const [x, scale, rotation, ink, line] = directions[name] ?? directions[first];
@@ -178,12 +180,12 @@ export function IllustrationStory({
       const scroll = window.scrollY;
       const progress = clamp((scroll - bounds.start) / (bounds.end - bounds.start));
       let target = beats[0].pose;
-      let phase = progress === 0 ? "hero" : progress < 1 ? "transition" : first;
+      let phase = !travels || progress === 0 ? "hero" : progress < 1 ? "transition" : first;
       if (progress < 1) {
         target = mix({ x: origin.x, y: origin.top - scroll, size: origin.size, angle: 0, ink: 1, line: 0 }, target, ease(progress));
         // Settle the contrast before the illustration reaches the reading sections.
         target.ink = 1 + (beats[0].pose.ink - 1) * ease(progress * 1.8);
-      } else {
+      } else if (travels) {
         for (let i = 1; i < beats.length; i++) {
           const before = beats[i - 1];
           const after = beats[i];
@@ -196,38 +198,16 @@ export function IllustrationStory({
         // Keep the bottom aligned throughout interpolated chapter transitions too.
         target.y = bounds.height - inkFloor(target.angle, inkBounds, fullScene) * target.size + floorInset;
       }
-      const handoff = fullScene && element.dataset.storyPhase === "hero" && progress > 0;
       element.dataset.storyMode = "animated";
       element.dataset.storyPhase = phase;
-      if (handoff) {
-        // Carry the currently visible debug/chart frame into the paused backdrop.
-        // Otherwise the monitor contents jump back to their first frame at handoff.
-        for (const [selector, property] of [
-          [".workstation-debug-reel", "transform"], [".workstation-market-trace", "stroke-dashoffset"],
-          [".workstation-pipeline-pulse", "transform"], [".workstation-cursor", "opacity"],
-        ]) {
-          const from = hero.querySelector<SVGElement>(selector);
-          const to = artwork.querySelector<SVGElement>(selector);
-          if (from && to) {
-            const snapshot = () => {
-              if (disposed || element.dataset.storyPhase === "hero") return;
-              // Snapshot the painted property, not the animation clock: SVG use
-              // instances do not share a WAAPI timeline across browser engines.
-              to.style.animationName = "none";
-              to.style.setProperty(property, getComputedStyle(from).getPropertyValue(property));
-            };
-            snapshot();
-            const animation = from.getAnimations()[0];
-            if (animation) void animation.ready.then(snapshot).catch(() => {});
-          }
-        }
-      }
       element.dataset.storyProgress = progress.toFixed(3);
-      element.style.setProperty("--story-hero-ink", progress > 0 ? "0" : "1");
-      element.style.setProperty("--story-hero-detail", String(1 - ease(progress)));
-      artwork.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) rotate(${target.angle}deg) scale(${target.size / 600}) translate(-50%, -50%)`;
-      artwork.style.setProperty("--story-ink", String(progress > 0 ? target.ink : 0));
-      artwork.style.setProperty("--story-line", String(progress > 0 ? target.line : 0));
+      const moving = travels && progress > 0;
+      element.style.setProperty("--story-hero-ink", moving ? "0" : "1");
+      element.style.setProperty("--story-hero-detail", travels ? String(1 - ease(progress)) : "1");
+      if (travels)
+        artwork.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) rotate(${target.angle}deg) scale(${target.size / 600}) translate(-50%, -50%)`;
+      artwork.style.setProperty("--story-ink", String(moving ? target.ink : 0));
+      artwork.style.setProperty("--story-line", String(moving ? target.line : 0));
       const walkMix = walking?.draw({
         scroll,
         start: bounds.end + bounds.height * 0.1,
