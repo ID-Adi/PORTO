@@ -149,7 +149,7 @@ _term_cols() {
   printf '%s' "$cols"
 }
 RULE_WIDTH="$(_term_cols)"
-RULE="$(printf "${G_BAR}%.0s" $(seq 1 "$RULE_WIDTH"))"
+RULE="$(printf -- "${G_BAR}%.0s" $(seq 1 "$RULE_WIDTH"))"
 
 STEP_TOTAL=7
 SECTION_TITLE_WIDTH=22            # judul terpanjang: "VERIFIKASI & LOG" + margin
