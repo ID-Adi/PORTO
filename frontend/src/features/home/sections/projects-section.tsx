@@ -44,7 +44,7 @@ function ProjectRow({ item }: { item: Project }) {
 
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <div className="border-b border-(--line)">
+      <div>
         <div className="flex items-center gap-4 px-4 py-4 sm:px-5">
           <ProjectIcon />
           <div className="h-10 border-l border-dotted border-(--line)" />
@@ -138,7 +138,7 @@ export function ProjectsSection({
         </div>
       ) : (
         <>
-          <div>
+          <div className="divide-y divide-(--line)">
             {visible.map((item) => (
               <ProjectRow key={item.id} item={item} />
             ))}

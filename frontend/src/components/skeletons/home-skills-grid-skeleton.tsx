@@ -14,7 +14,8 @@ export function HomeSkillsGridSkeleton({ count = 6 }: { count?: number }) {
           key={index}
           className={cn(
             "px-4 py-4 sm:px-5",
-            index > 0 && "border-t border-(--line) lg:border-t-0 lg:border-l",
+            index > 0 && "border-t border-(--line) lg:border-t-0",
+            index % 3 !== 0 && "lg:border-l",
             index >= 3 && "lg:border-t",
           )}
         >

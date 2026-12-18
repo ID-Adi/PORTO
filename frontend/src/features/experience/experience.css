@@ -108,7 +108,7 @@ body:has(.experience-shell) #nprogress .peg {
   height: 42px;
 }
 .experience-hero-foot {
-  border-block: 1px solid var(--line);
+  border-top: 1px solid var(--line);
   padding-block: 16px;
 }
 .experience-hero-foot a {
@@ -748,6 +748,13 @@ body:has(.experience-shell) #nprogress .peg {
 .experience-home [data-slot="panel"] {
   scroll-margin-top: 100px;
 }
+/* Adjacent panels share the first panel's bottom line. */
+.experience-home [data-slot="panel"] + [data-slot="panel"]::before {
+  content: none;
+}
+.experience-home .experience-data-notice {
+  border-bottom: 0;
+}
 .experience-home :is(h2, h3) {
   text-wrap: balance;
 }
@@ -775,7 +782,7 @@ body:has(.experience-shell) #nprogress .peg {
   align-items: flex-start;
   flex-direction: column;
   gap: 24px;
-  border: 1px solid var(--line);
+  border-inline: 1px solid var(--line);
   background: radial-gradient(var(--texture-fg) 1px, transparent 1px);
   background-size: 12px 12px;
 }
