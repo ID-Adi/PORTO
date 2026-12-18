@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { createWalkingScene, WalkingScene } from "./walking-scene";
-import { WorkstationDisplay } from "./workstation-display";
 
 type Connection = EventTarget & { saveData?: boolean; effectiveType?: string };
 type Pose = { x: number; y: number; size: number; angle: number; ink: number; line: number };
@@ -24,22 +23,16 @@ const mix = (from: Pose, to: Pose, t: number): Pose => ({
 
 // Positions belong to the illustration; headings and reading surfaces never move.
 const directions: Record<string, [number, number, number, number, number]> = {
-  projects: [0.80, 1.18, -8, 0.16, 0.10],
-  about: [0.24, 0.98, 7, 0.11, 0.28],
-  writing: [0.78, 1.24, -5, 0.13, 0.08],
-  experience: [0.22, 1.02, 6, 0.10, 0.25],
-  contact: [0.77, 0.84, 0, 0.23, 0.06],
   featured: [0.80, 1.16, -7, 0.14, 0.10],
   notes: [0.24, 1.02, 6, 0.12, 0.25],
   archive: [0.78, 1.18, -4, 0.14, 0.08],
 };
 
-// Measured ink bounds, excluding the white margins of each 1254px asset.
-const portraitInk = { left: 14 / 1254, right: 1239 / 1254, top: 174 / 1254, bottom: 1149 / 1254 };
-const studioInk = { left: 17 / 1254, right: 1228 / 1254, top: 24 / 1254, bottom: 1230 / 1254 };
-const inkFloor = (angle: number, inkBounds: typeof portraitInk, fullScene: boolean) => {
+// Journal portrait bounds, excluding its white margins.
+const inkBounds = { left: 14 / 1254, right: 1239 / 1254, top: 174 / 1254, bottom: 1149 / 1254 };
+const inkFloor = (angle: number) => {
   const radians = angle * Math.PI / 180;
-  return (inkBounds.bottom - 0.5) * Math.cos(radians) + (fullScene ? Math.max : Math.min)(
+  return (inkBounds.bottom - 0.5) * Math.cos(radians) + Math.min(
     (inkBounds.left - 0.5) * Math.sin(radians),
     (inkBounds.right - 0.5) * Math.sin(radians),
   );
@@ -65,7 +58,9 @@ export function IllustrationStory({
     const viewport = element?.querySelector<HTMLElement>(".illustration-story-viewport");
     const artwork = element?.querySelector<HTMLElement>(".illustration-story-artwork");
     const image = artwork?.querySelector<HTMLImageElement>("img");
-    if (!element || !content || !hero || !source || !backdrop || !viewport || !artwork || !image) return;
+    const home = variant === "home";
+    if (!element || !content || !hero || !backdrop || !viewport) return;
+    if (!home && (!source || !artwork || !image)) return;
 
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const mobileHome = matchMedia("(max-width: 767px)");
@@ -74,7 +69,7 @@ export function IllustrationStory({
     const visualViewport = window.visualViewport;
     let disposed = false;
     let visible = false;
-    let ready = false;
+    let ready = home;
     let decodingSource = "";
     let allowed = false;
     let frame = 0;
@@ -83,12 +78,7 @@ export function IllustrationStory({
     let origin = { x: 0, top: 0, size: 0 };
     let beats: Beat[] = [];
     let journeyEnd = 1;
-    const first = variant === "home" ? "projects" : "featured";
-    const fullScene = variant === "home";
-    const inkBounds = fullScene ? studioInk : portraitInk;
-    const floorInset = fullScene ? -8 : 1;
-    // Home: ilustrasi studio tetap diam di hero (tanpa transisi scroll ke backdrop).
-    const travels = !fullScene;
+    const first = "featured";
 
     const pose = (name: string): Pose => {
       const [x, scale, rotation, ink, line] = directions[name] ?? directions[first];
@@ -108,7 +98,7 @@ export function IllustrationStory({
       const left = Math.min(...corners.map(point => point.x));
       const right = Math.max(...corners.map(point => point.x));
       const top = Math.min(...corners.map(point => point.y));
-      const bottomEdge = inkFloor(angle, inkBounds, fullScene);
+      const bottomEdge = inkFloor(angle);
       const margin = mobile ? 8 : 16;
       const size = Math.max(1, Math.min(
         1400 * scale,
@@ -117,8 +107,8 @@ export function IllustrationStory({
       ));
       return {
         x: Math.max(margin - left * size, Math.min(bounds.width - margin - right * size, bounds.width * x)),
-        // Keep the complete studio inside the screen; the portrait's cut waist meets its edge.
-        y: bounds.height - bottomEdge * size + floorInset,
+        // Align the portrait waist with the bottom of the viewport.
+        y: bounds.height - bottomEdge * size + 1,
         size,
         angle,
         ink: ink * (mobile ? 0.65 : 1),
@@ -129,12 +119,10 @@ export function IllustrationStory({
     const measure = () => {
       const scroll = window.scrollY;
       const heroRect = hero.getBoundingClientRect();
-      const imageRect = source.getBoundingClientRect();
       const height = visualViewport?.height ?? window.innerHeight;
       const width = visualViewport?.width ?? document.documentElement.clientWidth;
       const offsetTop = visualViewport?.offsetTop ?? 0;
       const offsetLeft = visualViewport?.offsetLeft ?? 0;
-      const size = Math.min(imageRect.width, imageRect.height);
       bounds = {
         width,
         height,
@@ -143,25 +131,24 @@ export function IllustrationStory({
       };
       bounds.end = Math.max(bounds.start + 160, bounds.end);
       journeyEnd = Math.max(bounds.end + 1, document.documentElement.scrollHeight - height);
+      backdrop.style.left = `${offsetLeft}px`;
+      backdrop.style.top = `${offsetTop}px`;
+      backdrop.style.width = `${width}px`;
+      backdrop.style.height = `${height}px`;
+      dirty = false;
+      if (!source) return;
+
+      const imageRect = source.getBoundingClientRect();
+      const size = Math.min(imageRect.width, imageRect.height);
       origin = { x: imageRect.left - offsetLeft + imageRect.width / 2, top: imageRect.top + scroll - offsetTop + imageRect.height / 2, size };
       beats = [{ at: bounds.end, name: first, pose: pose(first) }];
-      const targets = variant === "home"
-        ? ["projects", "about", "writing", "experience", "contact"].flatMap((name) => {
-            const node = content.querySelector<HTMLElement>(`#${name}`);
-            return node ? [{ node, name }] : [];
-          })
-        : [...content.querySelectorAll<HTMLElement>("[data-story-beat]")].map((node) => ({ node, name: node.dataset.storyBeat ?? first }));
+      const targets = [...content.querySelectorAll<HTMLElement>("[data-story-beat]")].map((node) => ({ node, name: node.dataset.storyBeat ?? first }));
       for (const { node, name } of targets) {
         const at = node.getBoundingClientRect().top + scroll - offsetTop - height * 0.40;
         // Cards on the same desktop grid row share one composition.
         if (at > beats[beats.length - 1].at + 60)
           beats.push({ at, name, pose: pose(name) });
       }
-      backdrop.style.left = `${offsetLeft}px`;
-      backdrop.style.top = `${offsetTop}px`;
-      backdrop.style.width = `${width}px`;
-      backdrop.style.height = `${height}px`;
-      dirty = false;
     };
 
     const restore = () => {
@@ -179,13 +166,27 @@ export function IllustrationStory({
       if (dirty) measure();
       const scroll = window.scrollY;
       const progress = clamp((scroll - bounds.start) / (bounds.end - bounds.start));
+      element.dataset.storyMode = "animated";
+      element.dataset.storyProgress = progress.toFixed(3);
+      if (home) {
+        const walkMix = walking?.draw({
+          scroll,
+          start: bounds.end + bounds.height * 0.1,
+          end: journeyEnd,
+          height: bounds.height,
+          mobile: narrow.matches || !connection?.effectiveType,
+        }) ?? 0;
+        element.style.setProperty("--walk-mix", String(walkMix));
+        return;
+      }
+      if (!artwork) return;
       let target = beats[0].pose;
-      let phase = !travels || progress === 0 ? "hero" : progress < 1 ? "transition" : first;
+      let phase = progress === 0 ? "hero" : progress < 1 ? "transition" : first;
       if (progress < 1) {
         target = mix({ x: origin.x, y: origin.top - scroll, size: origin.size, angle: 0, ink: 1, line: 0 }, target, ease(progress));
         // Settle the contrast before the illustration reaches the reading sections.
         target.ink = 1 + (beats[0].pose.ink - 1) * ease(progress * 1.8);
-      } else if (travels) {
+      } else {
         for (let i = 1; i < beats.length; i++) {
           const before = beats[i - 1];
           const after = beats[i];
@@ -196,27 +197,15 @@ export function IllustrationStory({
           if (scroll < after.at) break;
         }
         // Keep the bottom aligned throughout interpolated chapter transitions too.
-        target.y = bounds.height - inkFloor(target.angle, inkBounds, fullScene) * target.size + floorInset;
+        target.y = bounds.height - inkFloor(target.angle) * target.size + 1;
       }
-      element.dataset.storyMode = "animated";
       element.dataset.storyPhase = phase;
-      element.dataset.storyProgress = progress.toFixed(3);
-      const moving = travels && progress > 0;
+      const moving = progress > 0;
       element.style.setProperty("--story-hero-ink", moving ? "0" : "1");
-      element.style.setProperty("--story-hero-detail", travels ? String(1 - ease(progress)) : "1");
-      if (travels)
-        artwork.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) rotate(${target.angle}deg) scale(${target.size / 600}) translate(-50%, -50%)`;
+      element.style.setProperty("--story-hero-detail", String(1 - ease(progress)));
+      artwork.style.transform = `translate3d(${target.x}px, ${target.y}px, 0) rotate(${target.angle}deg) scale(${target.size / 600}) translate(-50%, -50%)`;
       artwork.style.setProperty("--story-ink", String(moving ? target.ink : 0));
       artwork.style.setProperty("--story-line", String(moving ? target.line : 0));
-      const walkMix = walking?.draw({
-        scroll,
-        start: bounds.end + bounds.height * 0.1,
-        end: journeyEnd,
-        width: bounds.width,
-        height: bounds.height,
-        mobile: narrow.matches || !connection?.effectiveType,
-      }) ?? 0;
-      element.style.setProperty("--walk-mix", String(walkMix));
     };
     const schedule = () => {
       if (!disposed && allowed && visible && !document.hidden && ready && !frame)
@@ -224,6 +213,7 @@ export function IllustrationStory({
     };
     const invalidate = () => { dirty = true; schedule(); };
     const decoded = () => {
+      if (!image) return;
       const url = image.currentSrc || image.src;
       if (!url || decodingSource === url) return;
       decodingSource = url;
@@ -238,7 +228,7 @@ export function IllustrationStory({
       });
     };
     const loadSource = () => {
-      if (!allowed || !source.complete || source.naturalWidth === 0) return;
+      if (!image || !source || !allowed || !source.complete || source.naturalWidth === 0) return;
       // Reuse the already selected/loaded responsive URL: no second asset or larger download.
       if (image.getAttribute("src") !== source.currentSrc) {
         ready = false;
@@ -253,14 +243,14 @@ export function IllustrationStory({
     };
     const failed = () => { ready = false; restore(); };
     const refresh = () => {
-      allowed = !(fullScene && mobileHome.matches) && !reduced.matches && navigator.onLine && !connection?.saveData && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
+      allowed = !(home && mobileHome.matches) && !reduced.matches && navigator.onLine && !connection?.saveData && !["slow-2g", "2g", "3g"].includes(connection?.effectiveType ?? "");
       cancelAnimationFrame(frame);
       frame = 0;
       if (!allowed) restore();
       else if (document.hidden) walking?.suspend();
       else { dirty = true; loadSource(); schedule(); }
     };
-    const walking = variant === "home" ? createWalkingScene(element, schedule) : null;
+    const walking = home ? createWalkingScene(element, schedule) : null;
     const visibility = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) invalidate();
@@ -275,9 +265,9 @@ export function IllustrationStory({
     visibility.observe(element.closest(".experience-shell") ?? element);
     for (const node of [element, hero, viewport, ...content.children]) resize.observe(node);
     mutation.observe(content, { childList: true, subtree: true });
-    source.addEventListener("load", loadSource);
-    image.addEventListener("load", loaded);
-    image.addEventListener("error", failed);
+    source?.addEventListener("load", loadSource);
+    image?.addEventListener("load", loaded);
+    image?.addEventListener("error", failed);
     reduced.addEventListener("change", refresh);
     narrow.addEventListener("change", invalidate);
     mobileHome.addEventListener("change", refresh);
@@ -299,9 +289,9 @@ export function IllustrationStory({
       resize.disconnect();
       mutation.disconnect();
       walking?.dispose();
-      source.removeEventListener("load", loadSource);
-      image.removeEventListener("load", loaded);
-      image.removeEventListener("error", failed);
+      source?.removeEventListener("load", loadSource);
+      image?.removeEventListener("load", loaded);
+      image?.removeEventListener("error", failed);
       reduced.removeEventListener("change", refresh);
       narrow.removeEventListener("change", invalidate);
       mobileHome.removeEventListener("change", refresh);
@@ -322,14 +312,16 @@ export function IllustrationStory({
     <div ref={root} className={`illustration-story ${className}`} data-story-variant={variant} data-story-mode="static" data-story-phase="hero" data-story-progress="0">
       <div className="illustration-story-backdrop" aria-hidden="true">
         <div className="illustration-story-viewport">
-          <div className="illustration-story-artwork">
-            {/* The source is assigned only after the hero image loads. */}
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img alt="" width={600} height={600} decoding="async" />
-            {variant === "home" && <WorkstationDisplay backdrop />}
-            <div className="illustration-story-trace" />
-          </div>
-          {variant === "home" && <WalkingScene />}
+          {variant === "home" ? (
+            <WalkingScene />
+          ) : (
+            <div className="illustration-story-artwork">
+              {/* Reuse the journal portrait after its responsive source loads. */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img alt="" width={600} height={600} decoding="async" />
+              <div className="illustration-story-trace" />
+            </div>
+          )}
         </div>
       </div>
       <div className="illustration-story-content">{children}</div>

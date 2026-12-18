@@ -640,7 +640,7 @@ Vercel
 ### Optional
 
 Motion atau Framer Motion
-React Three Fiber + Three.js untuk sculpture lokal pada detail artikel, dengan renderer terpisah dan fallback statis. Home dan daftar Blog memakai [Illustration Hero](illustration_hero.md) berbasis gambar dan transform CSS. Baseline 3D ada di [Monochrome Experience](monochrome_experience.md).
+React Three Fiber + Three.js untuk sculpture lokal pada detail artikel, dengan renderer terpisah dan fallback statis. Hero Home memakai lembar portofolio HTML dan SVG dengan Motion for React serta transform CSS 3D. Daftar Blog memakai [buku interaktif](illustration_hero.md) dengan animasi CSS 3D dan dukungan reduced motion. Baseline 3D ada di [Monochrome Experience](monochrome_experience.md).
 Storybook
 Turborepo
 MDX kalau ada blog

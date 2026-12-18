@@ -565,7 +565,11 @@ export function ProfileSheet({
     (!homeData && (initialError || homeQuery.fetchStatus === "paused"));
   return (
     <IllustrationStory className="experience-home *:[[id]]:scroll-mt-24">
-      <HomeHero content={content} settings={homeData?.settings} />
+      <HomeHero
+        content={content}
+        settings={homeData?.settings}
+        projects={homeData?.projects ?? []}
+      />
       {failed && (
         <DataNotice
           pending={homeQuery.isFetching}

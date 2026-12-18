@@ -26,7 +26,7 @@ async function travel(page, to) {
   await page.waitForTimeout(350);
 }
 
-for (const [name, path] of [["home", "/"], ["blog", "/blog"]]) {
+for (const [name, path] of [["home", "/"]]) {
   for (const [width, theme] of [[1440, "light"], [1440, "dark"], [390, "light"], [390, "dark"]]) {
     const record = width === 1440 && theme === "light";
     const context = await browser.newContext({
@@ -39,7 +39,7 @@ for (const [name, path] of [["home", "/"], ["blog", "/blog"]]) {
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto(base + path);
-    await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", "animated");
+    await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", name === "home" && width < 768 ? "static" : "animated");
     if (theme === "dark") await page.getByRole("button", { name: "Switch to dark theme" }).click();
     await page.waitForTimeout(600);
     const destinations = await page.evaluate((kind) => {
@@ -61,7 +61,7 @@ for (const [name, path] of [["home", "/"], ["blog", "/blog"]]) {
         phase: el.dataset.storyPhase,
         progress: Number(el.dataset.storyProgress),
         overflow: document.documentElement.scrollWidth > innerWidth,
-        transform: el.querySelector(".illustration-story-artwork").style.transform,
+        transform: el.querySelector(".illustration-story-artwork")?.style.transform ?? null,
       })) });
     }
     if (record) {

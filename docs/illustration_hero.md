@@ -1,8 +1,12 @@
 # Illustration Hero
 
-Hero pembuka Home terbaru memakai [ilustrasi ruang kerja dengan animasi layar](workstation_hero.md). Blog tetap menggunakan portrait yang didokumentasikan di bawah.
+Hero Home memakai satu lembar portofolio dua sisi di `frontend/src/features/experience/portfolio-sheet.tsx`. Sisi depan memuat nama dan grafis SVG. Sisi belakang memuat maksimal tiga proyek atau bidang kerja saat data proyek kosong. Klik, ketuk, Enter, atau Spasi untuk membalik lembar. Motion for React menghaluskan kemiringan saat mouse bergerak. Kemiringan awal lembar 5° ke kanan. CSS 3D membalik lembar tanpa WebGL. Saat reduced motion aktif, sisi berganti seketika.
 
-Pembaruan Home: setelah transisi hero, karakter kini berjalan di depan kota/awan sesuai arah scroll. Lihat [Home walking scroll](walking_scroll.md) untuk aset, frame animasi, fallback, dan bukti terbaru. Deskripsi serta bukti di bawah mencatat implementasi ilustrasi sebelumnya; Blog tetap memakai komposisi tersebut.
+Pratinjau WebKit sebelum perubahan arah kemiringan untuk [sampul terang](evidence/portfolio_sheet/front.png) dan [sisi belakang gelap tanpa data proyek](evidence/portfolio_sheet/reverse.png).
+
+Latar kota di Home berjalan terpisah dari lembar tanpa karakter berjalan. Mobile tetap memakai skyline statis. Hero Blog memakai buku dua halaman di `frontend/src/app/blog/journal-book.tsx`. Tombol panah membalik lembar sesuai hasil pencarian dan kategori. Halaman kanan membuka artikel. [Ilustrasi ruang kerja](workstation_hero.md) adalah versi Home sebelumnya.
+
+Riwayat Home: versi sebelumnya menampilkan karakter berjalan di depan kota/awan sesuai arah scroll. Lihat [Home walking scroll](walking_scroll.md) untuk aset, frame animasi, fallback, dan bukti terbaru. Deskripsi serta bukti di bawah mencatat implementasi ilustrasi sebelumnya; Ilustrasi portrait Blog berikut juga merupakan versi lama.
 
 Home `/` dan daftar Blog `/blog` memakai ilustrasi manga halftone monokrom sebagai hero yang berubah menjadi latar saat di-scroll. Efek 2.5D memakai transform CSS; kedua hero tidak membuat canvas atau mengimpor renderer R3F. Detail artikel memakai sculpture yang sudah ada.
 

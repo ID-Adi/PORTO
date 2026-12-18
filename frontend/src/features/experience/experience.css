@@ -135,98 +135,6 @@ body:has(.experience-shell) #nprogress .peg {
 .illustration-hero-compact {
   min-height: 360px;
 }
-.workstation-screens {
-  --screen-play-state: paused;
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.illustration-hero .workstation-screens {
-  visibility: hidden;
-  opacity: var(--story-hero-ink, 1);
-  transform: translate3d(var(--illustration-move-x, 0px), var(--illustration-move-y, 0px), 0);
-  transition: transform 180ms ease-out;
-}
-.illustration-hero:has(.illustration-portrait[data-image-state="loaded"]) .workstation-screens {
-  visibility: visible;
-}
-.dark .workstation-screens {
-  filter: invert(1);
-}
-.workstation-screens-backdrop {
-  opacity: calc(var(--story-ink, 0) * (1 - var(--walk-mix, 0)));
-}
-.illustration-story[data-story-phase="hero"] .illustration-hero[data-screen-motion="running"]:not(:has(.workstation-toggle[aria-pressed="true"])) .workstation-screens {
-  --screen-play-state: running;
-}
-.workstation-debug-reel {
-  /* Terminal/data updates are discrete: avoid repainting every mesh tile at
-     display refresh rate, especially on devices with a slower CPU. */
-  animation: workstation-debug 12s steps(1, end) infinite;
-  animation-play-state: var(--screen-play-state);
-}
-.workstation-market-trace {
-  stroke-dasharray: 1;
-  animation: workstation-chart 7s steps(8, end) infinite;
-  animation-play-state: var(--screen-play-state);
-}
-.workstation-pipeline-pulse {
-  animation: workstation-pipeline 4s steps(1, end) infinite;
-  animation-play-state: var(--screen-play-state);
-}
-.workstation-cursor {
-  animation: workstation-cursor 1.5s steps(2, jump-none) infinite;
-  animation-play-state: var(--screen-play-state);
-}
-@keyframes workstation-debug {
-  0%, 25% { transform: translateY(0); }
-  33%, 58% { transform: translateY(-112px); }
-  66%, 91% { transform: translateY(-224px); }
-  100% { transform: translateY(-336px); }
-}
-@keyframes workstation-chart {
-  0%, 12% { stroke-dashoffset: 1; }
-  75%, 100% { stroke-dashoffset: 0; }
-}
-@keyframes workstation-pipeline {
-  0%, 10% { transform: translateX(0); }
-  40%, 55% { transform: translateX(68px); }
-  85%, 100% { transform: translateX(136px); }
-}
-@keyframes workstation-cursor {
-  to { opacity: 0.25; }
-}
-.workstation-toggle {
-  position: absolute;
-  z-index: 1;
-  right: 16px;
-  top: 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 44px;
-  padding: 8px;
-  font: 9px var(--font-mono);
-  color: var(--muted-foreground);
-  cursor: pointer;
-}
-.workstation-toggle svg {
-  width: 12px;
-  height: 12px;
-}
-.workstation-toggle:hover {
-  color: var(--foreground);
-}
-.illustration-hero[data-screen-motion="paused"] .workstation-toggle,
-.illustration-story:not([data-story-phase="hero"]) .workstation-toggle {
-  visibility: hidden;
-}
-@media (prefers-reduced-motion: reduce) {
-  .workstation-screens * { animation: none !important; }
-  .workstation-toggle { display: none; }
-}
 .illustration-composition {
   position: absolute;
   inset: 24px 18px;
@@ -338,8 +246,7 @@ body:has(.experience-shell) #nprogress .peg {
   inset: 0;
   pointer-events: none;
 }
-.illustration-walk-city,
-.illustration-walk-person {
+.illustration-walk-city {
   position: absolute;
   mix-blend-mode: multiply;
   transition: opacity 280ms ease-out;
@@ -358,28 +265,7 @@ body:has(.experience-shell) #nprogress .peg {
   object-fit: cover;
   object-position: center bottom;
 }
-.illustration-walk-person {
-  top: 0;
-  left: 0;
-  opacity: calc(var(--walk-mix, 0) * 0.30);
-}
-.illustration-walk-facing,
-.illustration-walk-window {
-  width: 100%;
-  height: 100%;
-}
-.illustration-walk-window {
-  overflow: hidden;
-}
-.illustration-walk-atlas {
-  display: block;
-  width: 400%;
-  height: 200%;
-  max-width: none;
-  user-select: none;
-  image-rendering: pixelated;
-}
-.dark :is(.illustration-walk-city, .illustration-walk-person) {
+.dark .illustration-walk-city {
   mix-blend-mode: screen;
 }
 .dark .illustration-walk img {
@@ -390,13 +276,10 @@ body:has(.experience-shell) #nprogress .peg {
     height: 48%;
     opacity: calc(var(--walk-mix, 0) * 0.12);
   }
-  .illustration-walk-person {
-    opacity: calc(var(--walk-mix, 0) * 0.23);
-  }
 }
-/* Home mobile keeps only a fixed skyline; no workstation or walking sprite. */
+/* On mobile the fixed skyline replaces the desktop city animation. */
 @media (max-width: 767px) {
-  .illustration-story[data-story-variant="home"] :is(.illustration-hero-studio, .illustration-story-backdrop) {
+  .illustration-story[data-story-variant="home"] .illustration-story-backdrop {
     display: none;
   }
   .illustration-story[data-story-variant="home"]::before {
@@ -425,7 +308,7 @@ body:has(.experience-shell) #nprogress .peg {
   opacity: calc(var(--story-hero-detail, 1) * 0.35);
 }
 @media (prefers-reduced-motion: reduce) {
-  .illustration-story :is(.illustration-story-artwork > img, .illustration-walk-city, .illustration-walk-person) {
+  .illustration-story :is(.illustration-story-artwork > img, .illustration-walk-city) {
     transition: none;
   }
   .illustration-story .illustration-story-backdrop {

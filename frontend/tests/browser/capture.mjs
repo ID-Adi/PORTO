@@ -36,17 +36,17 @@ for (const [name, path] of [
   if (isScene) {
     await expect(scene).toHaveAttribute("data-scene-state", "ready");
     await expect(scene).toHaveAttribute("data-scene-draw-calls", /^[1-9]\d*$/);
+  } else if (path === "/") {
+    await expect(page.locator("#folio-content")).toBeVisible();
   } else {
-    await expect(page.locator(".illustration-portrait")).toHaveAttribute(
-      "data-image-state",
-      "loaded",
-    );
+    await expect(page.getByRole("group", { name: "Buku jurnal" })).toBeVisible();
   }
   // Allow the short label scramble to settle before the opening capture.
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${output}/${name}-opening.png` });
   if (isScene)
     await page.getByRole("button", { name: "Lihat lapisan" }).click();
+  else if (path === "/blog") await page.getByRole("button", { name: "Halaman berikutnya" }).click();
   else {
     const bounds = await page.locator(".illustration-hero").boundingBox();
     await page.mouse.move(
@@ -67,13 +67,6 @@ for (const [name, path] of [
         triangles: 0,
         canvasCount: await page.locator("canvas").count(),
       };
-  let imageBytes = 0;
-  if (!isScene) {
-    const image = await page
-      .locator(".illustration-portrait img")
-      .evaluate((element) => element.currentSrc);
-    imageBytes = (await (await fetch(image)).arrayBuffer()).byteLength;
-  }
   const bundles = [];
   for (const url of chunks) {
     const response = await fetch(url);
@@ -85,8 +78,8 @@ for (const [name, path] of [
   }
   scenes.push({
     path,
-    visual: isScene ? "webgl" : "illustration",
-    imageBytes,
+    visual: isScene ? "webgl" : path === "/" ? "portfolio-sheet" : "journal-book",
+    imageBytes: 0,
     ...stats,
     deferredGzip: bundles.reduce((sum, bundle) => sum + bundle.gzip, 0),
     bundles,

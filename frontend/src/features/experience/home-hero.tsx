@@ -5,16 +5,18 @@ import { ArrowDown, ArrowUpRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PronounceButton } from "@/components/common/pronounce-button";
 import type { ProfilePageContent } from "@/types/content";
-import type { PublicSiteSettings } from "@/features/public-data/types";
+import type { PublicProject, PublicSiteSettings } from "@/features/public-data/types";
 import { ProgressiveImage } from "./progressive-image";
-import { IllustrationHero } from "./illustration-hero";
+import { PortfolioSheet } from "./portfolio-sheet";
 import { ScrambleLabel } from "./scramble-label";
 
 export function HomeHero({
   content,
   settings,
+  projects,
 }: {
   content: ProfilePageContent;
+  projects: PublicProject[];
   settings?: PublicSiteSettings | null;
 }) {
   const name = settings?.profileName ?? content.name;
@@ -65,7 +67,7 @@ export function HomeHero({
             )}
           </div>
         </div>
-        <IllustrationHero studio />
+        <PortfolioSheet name={name} monogram={content.monogram} projects={projects} />
       </div>
       <div className="experience-hero-foot">
         <span>DESIGN WITH INTENT. BUILD WITH CARE.</span>

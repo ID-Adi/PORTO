@@ -6,8 +6,7 @@ import { Calendar, Search, X } from "lucide-react";
 
 import { SiteShell } from "@/layout/site-shell";
 import { ProgressiveImage } from "@/features/experience/progressive-image";
-import { IllustrationHero } from "@/features/experience/illustration-hero";
-import { IllustrationStory } from "@/features/experience/illustration-story";
+import { JournalBook } from "./journal-book";
 import { ScrambleLabel } from "@/features/experience/scramble-label";
 import { DataNotice } from "@/features/experience/data-notice";
 import { Button } from "@/components/ui/button";
@@ -140,7 +139,7 @@ export function BlogPageClient({
 
   return (
     <SiteShell variant="experience">
-      <IllustrationStory className="page-frame experience-journal" variant="journal">
+      <div className="page-frame experience-journal">
         <header className="experience-journal-header">
           <div>
             <ScrambleLabel className="experience-kicker">
@@ -153,7 +152,12 @@ export function BlogPageClient({
             </h1>
             <p>{copy.description}</p>
           </div>
-          <IllustrationHero compact />
+          <JournalBook
+            key={JSON.stringify([activeCategory, searchQuery])}
+            posts={filtered}
+            category={getBlogCategoryLabel(activeCategory)}
+            description={copy.description}
+          />
         </header>
         <div className="experience-journal-toolbar">
           <div
@@ -254,7 +258,6 @@ export function BlogPageClient({
                   return (
                     <article
                       key={post.id}
-                      data-story-beat={index === 0 ? "featured" : index % 2 ? "notes" : "archive"}
                       className={cn(
                         "experience-blog-card",
                         index === 0 && "experience-blog-featured",
@@ -319,7 +322,7 @@ export function BlogPageClient({
             </>
           )}
         </section>
-      </IllustrationStory>
+      </div>
       <MediaExpandModal
         open={!!preview}
         onOpenChange={(open) => {

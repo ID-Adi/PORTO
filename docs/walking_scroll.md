@@ -1,5 +1,7 @@
 # Home walking scroll
 
+Implementasi terkini: karakter berjalan telah dihilangkan. Home desktop hanya memuat kota dan mempertahankan fade/parallax saat scroll; mobile memakai skyline statis. Deskripsi atlas dan bukti lama di bawah bersifat historis.
+
 Koreksi terbaru: [gait bergantian, handoff tanpa flash, dan proyeksi layar](scene_corrections.md). Bagian validasi di bawah merupakan hasil historis sebelum koreksi tersebut.
 
 Hero sebelum adegan berjalan kini memakai [ruang kerja dengan animasi monitor](workstation_hero.md). Atlas berjalan, kota, dan arah scroll di dokumen ini tetap dipakai.

@@ -16,11 +16,10 @@ for (const width of [360, 390, 768, 1440]) {
           "data-scene-state",
           "static",
         );
+      } else if (route === "/") {
+        await expect(page.getByRole("button", { name: "Flip portfolio sheet" })).toBeVisible();
       } else {
-        await expect(
-          page.locator("[data-illustration-motion]"),
-        ).toHaveAttribute("data-illustration-motion", "static");
-        await expect(page.locator(".illustration-portrait img")).toBeVisible();
+        await expect(page.getByRole("group", { name: "Buku jurnal" })).toBeVisible();
       }
       expect(await page.locator("canvas").count()).toBe(0);
       expect(
@@ -54,8 +53,9 @@ test("HTML remains readable without JavaScript", async ({ browser }) => {
       `${process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3100"}${route}`,
     );
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    if (!route.includes("architecture"))
-      await expect(page.locator(".illustration-portrait img")).toBeVisible();
+    if (route === "/") await expect(page.locator("#folio-content")).toBeVisible();
+    if (route === "/blog")
+      await expect(page.getByRole("group", { name: "Buku jurnal" })).toBeVisible();
     if (route.includes("architecture"))
       await expect(
         page.getByRole("heading", { name: "A readable beginning" }),
@@ -253,7 +253,7 @@ test("server deadline bounds unavailable content", async ({ request }) => {
   expect(Date.now() - start).toBeLessThan(5000);
 });
 
-test("slow 3G keeps the illustration and touch navigation available", async ({
+test("slow 3G keeps the portfolio sheet and touch navigation available", async ({
   browser,
 }) => {
   test.setTimeout(60_000);
@@ -290,10 +290,7 @@ test("slow 3G keeps the illustration and touch navigation available", async ({
     { waitUntil: "domcontentloaded" },
   );
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await expect(page.locator("[data-illustration-motion]")).toHaveAttribute(
-    "data-illustration-motion",
-    "static",
-  );
+  await expect(page.getByRole("button", { name: "Flip portfolio sheet" })).toBeVisible();
   await page.getByRole("link", { name: "Read the journal" }).tap();
   await expect(page).toHaveURL(/\/blog$/);
   expect(rendererRequests).toBe(0);
@@ -470,10 +467,7 @@ test("native anchors, reverse scroll, and history restoration remain usable", as
 }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/");
-  await expect(page.locator("[data-illustration-motion]")).toHaveAttribute(
-    "data-illustration-motion",
-    "active",
-  );
+  await expect(page.getByRole("button", { name: "Flip portfolio sheet" })).toBeVisible();
   await page.evaluate(() => window.scrollTo(0, 300));
   await expect
     .poll(() =>
@@ -519,129 +513,4 @@ test("native anchors, reverse scroll, and history restoration remain usable", as
   await expect(
     page.locator('.experience-image[data-image-state="loaded"]').first(),
   ).toBeVisible();
-});
-
-for (const route of ["/", "/blog"]) {
-  test(`${route} uses an illustration without renderer requests or layer controls`, async ({
-    page,
-  }) => {
-    const rendererRequests: string[] = [];
-    page.on("request", (request) => {
-      if (/\/chunks\/[\da-f]+\.[\da-f]+\.js/.test(request.url()))
-        rendererRequests.push(request.url());
-    });
-    await page.goto(route);
-    await expect(page.locator(".illustration-portrait")).toHaveAttribute(
-      "data-image-state",
-      "loaded",
-    );
-    await expect(page.locator("canvas")).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Lihat lapisan" }),
-    ).toHaveCount(0);
-    await expect(
-      page.getByRole("button", { name: "Reset", exact: true }),
-    ).toHaveCount(0);
-    await expect(page.locator(".illustration-portrait img")).toHaveCSS(
-      "object-fit",
-      "contain",
-    );
-    await page.waitForTimeout(1500);
-    expect(rendererRequests).toEqual([]);
-  });
-}
-
-test("illustration tilt stops on pointer leave, reduced motion, mobile and offline", async ({
-  page,
-  context,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 900 });
-  await page.goto("/");
-  const hero = page.locator(".illustration-hero");
-  await expect(hero).toHaveAttribute("data-illustration-motion", "active");
-  const bounds = await hero.boundingBox();
-  if (!bounds) throw new Error("Illustration hero missing");
-  await page.mouse.move(
-    bounds.x + bounds.width * 0.85,
-    bounds.y + bounds.height * 0.3,
-  );
-  await expect
-    .poll(() =>
-      hero.evaluate((el) =>
-        parseFloat(
-          (el as HTMLElement).style.getPropertyValue("--illustration-tilt-y"),
-        ),
-      ),
-    )
-    .toBeGreaterThan(0);
-  await page.mouse.move(0, 0);
-  await expect
-    .poll(() =>
-      hero.evaluate((el) =>
-        (el as HTMLElement).style.getPropertyValue("--illustration-tilt-y"),
-      ),
-    )
-    .toBe("0deg");
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(hero).toHaveAttribute("data-illustration-motion", "static");
-  await expect(page.locator(".illustration-composition")).toHaveCSS(
-    "transform",
-    "none",
-  );
-  await page.emulateMedia({ reducedMotion: "no-preference" });
-  await expect(hero).toHaveAttribute("data-illustration-motion", "active");
-  await context.setOffline(true);
-  await expect(hero).toHaveAttribute("data-illustration-motion", "static");
-  await expect(page.locator(".illustration-portrait")).toHaveAttribute(
-    "data-image-state",
-    "loaded",
-  );
-  await context.setOffline(false);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await hero.scrollIntoViewIfNeeded();
-  await expect(hero).toHaveAttribute("data-illustration-motion", "static");
-});
-
-test("illustration error preserves content and a cached reload restores the image", async ({
-  page,
-}) => {
-  const illustration = /\/_next\/image\?.*manga-halftone/;
-  await page.route(illustration, (route) =>
-    route.fulfill({ status: 404, body: "Missing illustration" }),
-  );
-  await page.goto("/blog");
-  const hero = page.locator(".illustration-portrait");
-  await expect(hero).toHaveAttribute("data-image-state", "error");
-  await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", "static");
-  await expect(hero).toContainText("Gambar tidak tersedia");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.unroute(illustration);
-  await page.reload();
-  await expect(hero).toHaveAttribute("data-image-state", "loaded");
-  await page.reload();
-  await expect(hero).toHaveAttribute("data-image-state", "loaded");
-});
-
-test("illustration loading settles at eight seconds and accepts a late image", async ({
-  page,
-}) => {
-  let release: (() => void) | undefined;
-  const gate = new Promise<void>((resolve) => {
-    release = resolve;
-  });
-  await page.route(/\/_next\/image\?.*manga-workstation/, async (route) => {
-    await gate;
-    await route.continue();
-  });
-  await page.goto("/", { waitUntil: "domcontentloaded" });
-  const hero = page.locator(".illustration-portrait");
-  await expect(hero).toHaveAttribute("data-image-state", "waiting", {
-    timeout: 12_000,
-  });
-  await expect(hero.locator(".experience-shimmer")).toHaveCount(0);
-  await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", "static");
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  release?.();
-  await expect(hero).toHaveAttribute("data-image-state", "loaded");
-  await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", "animated");
 });

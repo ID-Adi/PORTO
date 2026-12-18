@@ -3,7 +3,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 
 const base = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3102";
-const output = fileURLToPath(new URL("../../../docs/evidence/walking_scroll/", import.meta.url));
+const output = fileURLToPath(new URL("../../../docs/evidence/city_scroll/", import.meta.url));
 await mkdir(output, { recursive: true });
 const browser = await chromium.launch();
 const captures = [];
@@ -36,7 +36,7 @@ for (const [width, height, theme] of [[1440, 1000, "light"], [1440, 1000, "dark"
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
   await page.goto(base);
-  await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", "animated");
+  await expect(page.locator(".illustration-story")).toHaveAttribute("data-story-mode", width < 768 ? "static" : "animated");
   if (theme === "dark") await page.getByRole("button", { name: "Switch to dark theme" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
   const positions = await page.evaluate(() => {
@@ -48,11 +48,11 @@ for (const [width, height, theme] of [[1440, 1000, "light"], [1440, 1000, "dark"
   const beats = [["opening", 0], ["transition", positions.transition], ["walk-right", positions.walk + 380], ["walk-left", positions.walk], ["closing", 1e7], ["return", 0]];
   for (const [beat, y] of beats) {
     await travel(page, y, record ? 2800 : 800);
-    if (!["opening", "return"].includes(beat)) await expect(page.locator(".illustration-walk")).toHaveAttribute("data-walk-state", "ready");
+    if (width >= 768 && !["opening", "return"].includes(beat)) await expect(page.locator(".illustration-walk")).toHaveAttribute("data-walk-state", "ready");
     await page.screenshot({ path: `${output}/home-${width}-${theme}-${beat}.png` });
     const state = await page.locator(".illustration-walk").evaluate(el => ({
       ...el.dataset, scroll: scrollY, overflow: document.documentElement.scrollWidth > innerWidth,
-      person: el.querySelector(".illustration-walk-person").getBoundingClientRect().toJSON(),
+      city: el.querySelector(".illustration-walk-city").getBoundingClientRect().toJSON(),
     }));
     if (state.overflow) throw new Error(`Overflow at ${width}/${theme}/${beat}`);
     captures.push({ width, height, theme, beat, ...state });
