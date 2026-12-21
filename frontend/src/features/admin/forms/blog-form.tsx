@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowDown } from "lucide-react";
 import { useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -48,6 +49,16 @@ type BlogFormState = {
   publishedAt: string;
 };
 
+function toLocalDateTime(d: Date | string | null | undefined): string {
+  if (!d) return "";
+  const date = new Date(d);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
+    date.getDate(),
+  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
 const empty: BlogFormState = {
   title: "",
   slug: "",
@@ -71,11 +82,21 @@ export function BlogForm({
   initial,
 }: {
   id?: number;
-  initial?: Partial<BlogFormState>;
+  initial?: Partial<Omit<BlogFormState, "publishedAt">> & {
+    publishedAt?: Date | string | null;
+  };
 }) {
   const router = useRouter();
   const utils = trpc.useUtils();
-  const [state, setState] = useState<BlogFormState>({ ...empty, ...initial });
+  const [state, setState] = useState<BlogFormState>(() => ({
+    ...empty,
+    ...initial,
+    publishedAt: initial?.published
+      ? toLocalDateTime(initial.publishedAt)
+      : toLocalDateTime(new Date()),
+  }));
+  const [savedDate] = useState(initial?.publishedAt);
+  const [dateEdited, setDateEdited] = useState(false);
 
   const create = trpc.blog.create.useMutation({
     onSuccess: () => {
@@ -88,6 +109,7 @@ export function BlogForm({
   const update = trpc.blog.update.useMutation({
     onSuccess: () => {
       toast.success("Post updated");
+      if (id) utils.blog.byId.invalidate({ id });
       utils.blog.list.invalidate();
       router.push("/admin/blog");
     },
@@ -103,9 +125,21 @@ export function BlogForm({
     setState((s) => ({ ...s, [key]: value }));
   }
 
-
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
+    // Keep the suggested time out of drafts and preserve saved seconds on edits.
+    const useSavedDate =
+      !dateEdited && (!state.published || state.publishedAt === toLocalDateTime(savedDate));
+    const date = useSavedDate ? savedDate : state.publishedAt;
+    const publishedAt = date ? new Date(date) : null;
+    if (
+      (state.published && !publishedAt) ||
+      (publishedAt && Number.isNaN(publishedAt.getTime())) ||
+      (!useSavedDate && toLocalDateTime(publishedAt) !== state.publishedAt)
+    ) {
+      toast.error("Waktu publikasi tidak valid di zona waktu perangkat.");
+      return;
+    }
     const payload = {
       title: state.title,
       slug: state.slug,
@@ -115,7 +149,7 @@ export function BlogForm({
       category: state.category,
       coverUrl: state.coverUrl || null,
       published: state.published,
-      publishedAt: state.publishedAt ? new Date(state.publishedAt) : null,
+      publishedAt,
     };
     if (id) update.mutate({ id, data: payload });
     else create.mutate(payload);
@@ -145,12 +179,6 @@ export function BlogForm({
         value={state.description}
         onChange={(e) => set("description", e.target.value)}
       />
-      <Field label="Content (Markdown)" htmlFor="content">
-        <MarkdownEditor
-          value={state.content}
-          onChange={(v) => set("content", v)}
-        />
-      </Field>
       <TextField
         label="Meta"
         name="meta"
@@ -198,7 +226,12 @@ export function BlogForm({
           <Switch
             id="published"
             checked={state.published}
-            onCheckedChange={(v) => set("published", v)}
+            onCheckedChange={(published) => {
+              const publishedAt = published && !state.publishedAt
+                ? toLocalDateTime(new Date())
+                : state.publishedAt;
+              setState((s) => ({ ...s, published, publishedAt }));
+            }}
           />
         </div>
         <TextField
@@ -206,9 +239,20 @@ export function BlogForm({
           name="publishedAt"
           type="datetime-local"
           value={state.publishedAt}
-          onChange={(e) => set("publishedAt", e.target.value)}
+          required={state.published}
+          hint="Mengikuti waktu lokal perangkat."
+          onChange={(e) => {
+            setDateEdited(true);
+            set("publishedAt", e.target.value);
+          }}
         />
       </div>
+      <Field label="Content (Markdown)" htmlFor="content">
+        <MarkdownEditor
+          value={state.content}
+          onChange={(v) => set("content", v)}
+        />
+      </Field>
       <div className="flex gap-2">
         <Button
           type="submit"
@@ -225,6 +269,20 @@ export function BlogForm({
           Cancel
         </Button>
       </div>
+      <button
+        type="button"
+        aria-label="Scroll to bottom"
+        title="Gulir ke bawah"
+        className="fixed right-6 bottom-17 z-50 flex size-9 items-center justify-center border border-(--line) bg-background hover:bg-muted"
+        onClick={() => window.scrollTo({
+          top: document.documentElement.scrollHeight,
+          behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+            ? "instant"
+            : "smooth",
+        })}
+      >
+        <ArrowDown className="size-4" />
+      </button>
     </form>
   );
 }

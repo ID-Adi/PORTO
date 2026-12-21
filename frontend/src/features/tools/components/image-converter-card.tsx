@@ -484,7 +484,7 @@ export function ImageConverterCard() {
       <div className="screen-line-top min-h-0 flex-1 overflow-x-hidden overflow-y-auto">
         <div className="flex flex-col lg:flex-row lg:items-stretch">
         <section className="min-w-0 border-b border-(--line) p-4 sm:p-5 lg:flex-1 lg:border-r lg:border-b-0">
-          <form className="grid min-w-0 gap-4" onSubmit={onSubmit}>
+          <form className="grid min-w-0 grid-cols-1 gap-4" onSubmit={onSubmit}>
             <div
               onDragEnter={(event) => {
                 event.preventDefault();
@@ -505,7 +505,7 @@ export function ImageConverterCard() {
                 if (file) await ingestFile(file);
               }}
               className={cn(
-                "relative grid min-h-[360px] place-items-center border border-dashed border-(--line) bg-(--muted)/20 p-4",
+                "relative grid min-h-[360px] grid-cols-1 place-items-center border border-dashed border-(--line) bg-(--muted)/20 p-4",
                 dragActive && "border-(--foreground) bg-(--muted)/35",
               )}
             >
@@ -521,7 +521,7 @@ export function ImageConverterCard() {
                   </div>
                   <div className="flex min-w-0 flex-col gap-3 text-xs sm:flex-row sm:items-center sm:justify-between">
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-[11px] tracking-[0.16em] uppercase">
+                      <p title={session.file.fileName} className="truncate font-mono text-[11px] tracking-[0.16em] uppercase">
                         {session.file.fileName}
                       </p>
                       <p className="mt-1 text-(--muted-foreground)">
@@ -618,7 +618,7 @@ export function ImageConverterCard() {
         </section>
 
         <aside className="flex min-h-full w-full min-w-0 flex-col p-4 sm:p-5 lg:w-[360px] lg:shrink-0 xl:w-[384px]">
-          <div className="grid min-w-0 gap-4">
+          <div className="grid min-w-0 grid-cols-1 gap-4">
             <div className="border border-(--line) bg-(--background)">
               <div className="border-b border-(--line) px-3 py-2.5">
                 <p className="profile-kicker">Output format</p>
@@ -771,7 +771,7 @@ export function ImageConverterCard() {
                             }
                             className="min-w-0 flex-1 text-left"
                           >
-                            <p className="truncate font-mono text-[11px] tracking-[0.14em] uppercase text-(--foreground)">
+                            <p title={entry.sourceName} className="truncate font-mono text-[11px] tracking-[0.14em] uppercase text-(--foreground)">
                               {entry.sourceName}
                             </p>
                             <p className="mt-1 text-xs text-(--muted-foreground)">

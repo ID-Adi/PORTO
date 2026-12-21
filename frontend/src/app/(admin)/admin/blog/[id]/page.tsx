@@ -7,16 +7,6 @@ import { BlogForm } from "@/features/admin/forms/blog-form";
 import { PageHeader } from "@/features/admin/components/page-header";
 import { isBlogCategory } from "@/features/public-data/blog-meta";
 
-function toLocalDateTime(d: Date | string | null | undefined): string {
-  if (!d) return "";
-  const date = new Date(d);
-  if (Number.isNaN(date.getTime())) return "";
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate(),
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
-}
-
 export default function EditBlogPage({
   params,
 }: {
@@ -35,6 +25,7 @@ export default function EditBlogPage({
         <div className="text-sm text-(--destructive)">Post not found.</div>
       ) : (
         <BlogForm
+          key={numericId}
           id={numericId}
           initial={{
             title: query.data.title,
@@ -47,7 +38,7 @@ export default function EditBlogPage({
               : "global",
             coverUrl: query.data.coverUrl ?? "",
             published: query.data.published,
-            publishedAt: toLocalDateTime(query.data.publishedAt),
+            publishedAt: query.data.publishedAt,
           }}
         />
       )}
