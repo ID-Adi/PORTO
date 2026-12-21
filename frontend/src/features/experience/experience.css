@@ -866,10 +866,15 @@ body:has(.experience-shell) #nprogress .peg {
 }
 .experience-article-header {
   display: grid;
-  grid-template-columns: 1fr 310px;
+  grid-template-columns: minmax(0, 1fr) 40%;
   border-bottom: 1px solid var(--line);
 }
+.experience-article-heading:only-child {
+  grid-column: 1 / -1;
+}
 .experience-article-heading {
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: 40px 32px;
 }
 .experience-article-heading h1 {
@@ -878,9 +883,12 @@ body:has(.experience-shell) #nprogress .peg {
   letter-spacing: -0.045em;
 }
 .experience-article-cover {
-  max-width: 72ch;
-  margin: 32px auto 0;
-  padding-inline: 24px;
+  justify-items: stretch;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  border-left: 1px solid var(--line);
+  background: var(--muted);
 }
 .experience-article-content {
   max-width: 72ch;
@@ -1072,15 +1080,9 @@ body:has(.experience-shell) #nprogress .peg {
   .experience-article-heading {
     padding: 28px 22px;
   }
-  .experience-article-header .sculpture-stage {
-    height: 180px;
-  }
-  .experience-article-header .sculpture-plate {
-    left: 24%;
-    width: 52%;
-  }
-  .experience-article-header .sculpture-wordmark {
-    font-size: 40px;
+  .experience-article-cover {
+    border-left: 0;
+    border-top: 1px solid var(--line);
   }
   .experience-contact {
     padding: 42px 24px;

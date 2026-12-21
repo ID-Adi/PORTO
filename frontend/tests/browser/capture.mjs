@@ -38,6 +38,8 @@ for (const [name, path] of [
     await expect(scene).toHaveAttribute("data-scene-draw-calls", /^[1-9]\d*$/);
   } else if (path === "/") {
     await expect(page.locator("#folio-content")).toBeVisible();
+  } else if (name === "article") {
+    await expect(page.locator(".experience-article-cover img")).toBeVisible();
   } else {
     await expect(page.getByRole("group", { name: "Buku jurnal" })).toBeVisible();
   }
@@ -46,6 +48,7 @@ for (const [name, path] of [
   await page.screenshot({ path: `${output}/${name}-opening.png` });
   if (isScene)
     await page.getByRole("button", { name: "Lihat lapisan" }).click();
+  else if (name === "article") await page.locator(".experience-article-content").scrollIntoViewIfNeeded();
   else if (path === "/blog") await page.getByRole("button", { name: "Halaman berikutnya" }).click();
   else {
     const bounds = await page.locator(".illustration-hero").boundingBox();
@@ -78,7 +81,7 @@ for (const [name, path] of [
   }
   scenes.push({
     path,
-    visual: isScene ? "webgl" : path === "/" ? "portfolio-sheet" : "journal-book",
+    visual: isScene ? "webgl" : path === "/" ? "portfolio-sheet" : name === "article" ? "article-cover" : "journal-book",
     imageBytes: 0,
     ...stats,
     deferredGzip: bundles.reduce((sum, bundle) => sum + bundle.gzip, 0),

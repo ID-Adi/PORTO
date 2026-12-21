@@ -12,10 +12,15 @@ for (const width of [360, 390, 768, 1440]) {
       await page.goto(route);
       await expect(page.locator("h1")).toBeVisible();
       if (route.includes("architecture")) {
-        await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-          "data-scene-state",
-          "static",
-        );
+        const header = page.locator(".experience-article-header");
+        await expect(page.locator(".experience-article-cover")).toHaveCount(1);
+        await expect(header.locator(".experience-article-cover img")).toBeVisible();
+        await expect(page.locator("[data-scene-state]")).toHaveCount(0);
+        const heading = await header.locator(".experience-article-heading").boundingBox();
+        const cover = await header.locator(".experience-article-cover").boundingBox();
+        if (!heading || !cover) throw new Error("Article header missing");
+        if (width >= 768) expect(cover.x).toBeGreaterThanOrEqual(heading.x + heading.width - 1);
+        else expect(cover.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
       } else if (route === "/") {
         await expect(page.getByRole("button", { name: "Flip portfolio sheet" })).toBeVisible();
       } else {
@@ -79,22 +84,8 @@ test("article data saving never requests the scene renderer", async ({
     }),
   );
   await page.goto("/blog/architecture-without-the-wait");
-  await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-    "data-scene-state",
-    "static",
-  );
-  await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Lihat lapisan" }).focus();
-  await page.keyboard.press("Enter");
-  await expect(page.locator("[data-scene-expanded]")).toHaveAttribute(
-    "data-scene-expanded",
-    "true",
-  );
-  await page.getByRole("button", { name: "Reset", exact: true }).click();
-  await expect(page.locator("[data-scene-expanded]")).toHaveAttribute(
-    "data-scene-expanded",
-    "false",
-  );
+  await expect(page.locator(".experience-article-cover img")).toBeVisible();
+  await expect(page.locator("article canvas")).toHaveCount(0);
 });
 
 test("blog search, stored category, and cached return remain usable", async ({
@@ -156,79 +147,14 @@ test("failed cover settles to an accessible fallback", async ({ page }) => {
   ).toBeVisible();
 });
 
-test("live scene responds to controls, resize, theme and reduced motion", async ({
-  page,
-}) => {
-  await page.setViewportSize({ width: 1440, height: 1000 });
-  await page.goto("/blog/architecture-without-the-wait");
-  const scene = page.locator("[data-scene-state]");
-  await expect(scene).toHaveAttribute("data-scene-state", "ready");
-  await expect(scene).toHaveAttribute("data-scene-draw-calls", /^[1-9]\d*$/);
-  await expect(scene).toHaveAttribute("data-scene-triangles", /^[1-9]\d*$/);
-  expect(
-    Number(await scene.getAttribute("data-scene-draw-calls")),
-  ).toBeLessThanOrEqual(40);
-  expect(
-    Number(await scene.getAttribute("data-scene-triangles")),
-  ).toBeLessThanOrEqual(20_000);
-  const before = await scene.screenshot();
-  await page.getByRole("button", { name: "Lihat lapisan" }).click();
-  await page.waitForTimeout(700);
-  const after = await scene.screenshot();
-  expect(Buffer.compare(before, after)).not.toBe(0);
-  await page.getByRole("button", { name: "Switch to dark theme" }).click();
-  await expect(page.locator("html")).toHaveClass(/dark/);
-  await page.screenshot({ path: "/tmp/porto-experience-dark-home.png" });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await scene.scrollIntoViewIfNeeded();
-  await expect(scene).toHaveAttribute("data-scene-state", "ready");
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  await expect(scene).toHaveAttribute("data-scene-state", "static");
-  await expect(page.locator("canvas")).toHaveCount(0);
+test("an article without a cover uses the full header width", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/blog/a-quiet-interface");
+  const header = page.locator(".experience-article-header");
+  await expect(header.locator("h1")).toHaveText("A quiet interface");
+  await expect(header.locator(".experience-article-cover")).toHaveCount(0);
+  expect(await header.evaluate((node) => node.firstElementChild?.clientWidth === node.clientWidth)).toBe(true);
 });
-
-for (const failure of ["abort", "delay"] as const) {
-  test(`renderer chunk ${failure} never blocks content`, async ({ page }) => {
-    // Webpack uses dot-separated content hashes for async vendor/module chunks.
-    let held = 0;
-    let release: (() => void) | undefined;
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(
-      /\/_next\/static\/chunks\/[\da-f]+\.[\da-f]+\.js/,
-      async (route) => {
-        held++;
-        if (failure === "abort") await route.abort();
-        else {
-          await gate;
-          await route.continue();
-        }
-      },
-    );
-    await page.goto("/blog/architecture-without-the-wait", {
-      waitUntil: "domcontentloaded",
-    });
-    await expect.poll(() => held).toBeGreaterThan(0);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-      "data-scene-state",
-      "static",
-      { timeout: 10_000 },
-    );
-    release?.();
-    await page.waitForTimeout(1000);
-    await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-      "data-scene-state",
-      "static",
-    );
-  });
-}
 
 test("an uncached category while offline shows recovery, not an empty list", async ({
   page,
@@ -295,45 +221,6 @@ test("slow 3G keeps the portfolio sheet and touch navigation available", async (
   await expect(page).toHaveURL(/\/blog$/);
   expect(rendererRequests).toBe(0);
   await context.close();
-});
-
-test("lost graphics context returns to the permanent composition", async ({
-  page,
-}) => {
-  await page.goto("/blog/architecture-without-the-wait");
-  await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-    "data-scene-state",
-    "ready",
-  );
-  await page
-    .locator("canvas")
-    .evaluate((canvas) =>
-      canvas.dispatchEvent(new Event("webglcontextlost", { cancelable: true })),
-    );
-  await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-    "data-scene-state",
-    "static",
-  );
-  await expect(page.locator(".sculpture-fallback")).toHaveCSS("opacity", "1");
-  await expect(
-    page.getByRole("heading", { name: "Architecture without the wait" }),
-  ).toBeVisible();
-});
-
-test("unsupported WebGL stays useful", async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(window, "WebGL2RenderingContext", {
-      value: undefined,
-    });
-  });
-  await page.goto("/blog/architecture-without-the-wait");
-  await expect(page.locator("[data-scene-state]")).toHaveAttribute(
-    "data-scene-state",
-    "static",
-  );
-  await expect(
-    page.getByRole("link", { name: "Back to articles" }),
-  ).toBeVisible();
 });
 
 test("late images stop shimmering, then still appear when delivered", async ({

@@ -28,7 +28,6 @@ import { usePublicBlogPost } from "@/features/public-data/client";
 import { parseBlogTags } from "@/features/public-data/blog-meta";
 import type { PublicBlogPost } from "@/features/public-data/types";
 import { ProgressiveImage } from "@/features/experience/progressive-image";
-import { Sculpture } from "@/features/experience/sculpture";
 import { DataNotice } from "@/features/experience/data-notice";
 import { ReadingProgress } from "@/features/experience/reading-progress";
 import type { TOCItemType } from "@/components/toc-minimap";
@@ -277,18 +276,18 @@ export function BlogPostView({
                 </div>
               ) : null}
             </div>
-            <Sculpture variant="journal" compact />
+            {post.coverUrl && (
+              <div className="experience-article-cover">
+                <ProgressiveImage
+                  src={post.coverUrl}
+                  alt={post.title}
+                  aspectRatio="8 / 5"
+                  fit="contain"
+                  priority
+                />
+              </div>
+            )}
           </header>
-          {post.coverUrl && (
-            <div className="experience-article-cover">
-              <ProgressiveImage
-                src={post.coverUrl}
-                alt={post.title}
-                aspectRatio="16 / 9"
-                fit="contain"
-              />
-            </div>
-          )}
           {toc.length > 0 && (
             <details className="experience-mobile-toc">
               <summary>Dalam artikel ini</summary>
