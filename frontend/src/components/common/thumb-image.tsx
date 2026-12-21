@@ -9,9 +9,16 @@ type ThumbImageProps = {
   src?: string | null;
   alt?: string;
   className?: string;
+  // "contain" untuk logo/icon: diberi padding agar tidak terpotong di tepi.
+  fit?: "cover" | "contain";
 };
 
-export function ThumbImage({ src, alt = "", className }: ThumbImageProps) {
+export function ThumbImage({
+  src,
+  alt = "",
+  className,
+  fit = "cover",
+}: ThumbImageProps) {
   const patternId = useId();
   const url = normalizeImageUrl(src);
 
@@ -22,7 +29,10 @@ export function ThumbImage({ src, alt = "", className }: ThumbImageProps) {
         <img
           src={url}
           alt={alt}
-          className="absolute inset-0 size-full object-cover"
+          className={cn(
+            "absolute inset-0 size-full",
+            fit === "contain" ? "object-contain p-[18%]" : "object-cover"
+          )}
         />
       ) : (
         <svg className="absolute inset-0 size-full opacity-40" aria-hidden="true">

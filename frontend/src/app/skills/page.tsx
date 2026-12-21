@@ -92,6 +92,7 @@ function SkillRow({ skill }: { skill: Skill }) {
       <ThumbImage
         src={skill.iconUrl}
         alt={skill.name}
+        fit="contain"
         className="size-8 shrink-0 rounded-full border border-(--line)"
       />
       <div className="border-l border-dotted border-(--line) h-8" />
