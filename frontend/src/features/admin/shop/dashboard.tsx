@@ -5,7 +5,6 @@ import { useQueryClient } from "@tanstack/react-query";
 import { ArrowUpRight, Check as Tick, RefreshCw } from "lucide-react";
 import type { ShopAdminData, ShopPermission } from "@porto/api";
 import { Button } from "@/components/ui/button";
-import { PageHeader } from "@/features/admin/components/page-header";
 import { Badge, box, compact, currency, input, link, Me, muted, percent, Section, State, today, useAdmin, useCan, useSave, useUrl, when, type Report } from "./common";
 import { RankChart, TimeChart } from "./charts";
 import { Finance } from "./finance";
@@ -131,12 +130,12 @@ export function ShopAdmin() {
   const allowed = tabs.filter(([id,,p])=>id==="ringkasan" ? held.includes("shop.finance.view") : !p || held.includes(p));
   const tab = allowed.find(([id])=>id===url.get("tab"))?.[0] ?? allowed[0]?.[0];
   return <Me value={held}><div className="min-w-0 text-sm">
-    <PageHeader title="PAWA Shop" description={me.data.demo?"Mode simulasi · Tidak ada pembayaran atau pembelian nyata":"Operasional dan keuangan toko"}
-      action={<Button variant="outline" size="icon" aria-label="Perbarui data" onClick={()=>client.invalidateQueries({queryKey:["admin-shop"]})}><RefreshCw/></Button>}/>
-    <nav className="mb-5 flex gap-5 overflow-x-auto border-b border-(--border)" aria-label="Navigasi Shop">
+    <h1 className="sr-only">PAWA Shop</h1>
+    {me.data.demo && <p className={muted+" mb-3"}>Mode simulasi · Tidak ada pembayaran atau pembelian nyata</p>}
+    <div className="mb-5 flex items-start gap-3 border-b border-(--border)"><nav className="flex min-w-0 flex-1 gap-5 overflow-x-auto pt-2" aria-label="Navigasi Shop">
       {allowed.map(([id,title])=><button key={id} aria-current={tab===id?"page":undefined} onClick={()=>url.set({tab:id},{reset:true})}
         className="shrink-0 cursor-pointer border-b-2 border-transparent pb-3 font-medium text-(--muted-foreground) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary) aria-[current]:border-(--primary) aria-[current]:text-(--primary)">{title}</button>)}
-    </nav>
+    </nav><Button variant="outline" size="icon" aria-label="Perbarui data" onClick={()=>client.invalidateQueries({queryKey:["admin-shop"]})}><RefreshCw/></Button></div>
     {!tab ? <p className={box}>Akun ini belum punya izin untuk bagian mana pun.</p> : {
       ringkasan:<Overview/>, pesanan:<Orders/>, produk:<Products/>, supplier:<Supplier/>, pembayaran:<Payments/>, keuangan:<Finance/>, pengaturan:<SettingsPanel/>,
     }[tab]}

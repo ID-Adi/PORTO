@@ -167,7 +167,7 @@ export function Search({placeholder}:{placeholder:string}) {
   const url = useUrl();
   return <form role="search" className="flex min-w-0 flex-1 gap-2 sm:max-w-80" onSubmit={e=>{ e.preventDefault(); url.set({q:values(e.currentTarget).q,offset:0}); }}>
     <input key={url.get("q")} type="search" name="q" maxLength={120} defaultValue={url.get("q")} className={input} placeholder={placeholder} aria-label={placeholder}/>
-    <Button type="submit" variant="outline">Cari</Button></form>;
+    <Button type="submit" variant="outline" className="h-9">Cari</Button></form>;
 }
 export function Filter({name,label,options}:{name:string;label:string;options:readonly (readonly [string,string])[]}) {
   const url = useUrl();
