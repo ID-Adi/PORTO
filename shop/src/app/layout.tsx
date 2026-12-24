@@ -8,7 +8,7 @@ import "./globals.css";
 export const metadata: Metadata = {
   metadataBase: new URL("https://shop.pawa.my.id"),
   title: "PAWA Shop — Produk Digital",
-  description: "Temukan template, UI kit, source code, aset desain, dan e-book di PAWA Shop.",
+  description: "Langganan AI, kredit API, aplikasi desain, VPN, dan streaming di PAWA Shop.",
   alternates: { canonical: "/" },
   robots: { index: false, follow: false },
 };
