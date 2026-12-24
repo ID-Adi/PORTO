@@ -69,6 +69,29 @@ test("documented fields map to the catalog, with GET only", async () => {
   assert.equal("createOrder" in reader, false);
 });
 
+test("an empty account price falls back to the store price and never becomes free", async () => {
+  const body = `{"success":true,"products":[
+    {"id":"ext_a","name_en":"Kosong","your_price":null,"store_price":0.12345678901234567,"stock":3,"source":"external_api","discount_tiers":[{"min_qty":5,"price":0.01}]},
+    {"id":"2","name_en":"Tidak ada","store_price":4,"stock":"unlimited"},
+    {"id":"3","name_en":"Harga akun","your_price":2.5,"store_price":4,"stock":1},
+    {"id":"4","name_en":"Tanpa harga","your_price":null,"store_price":null,"stock":9},
+    {"id":"5","name_en":"Tanpa kolom harga","stock":9}]}`;
+  const list = await new ShopBotReader(codeFor(base), budget, async () => new Response(body)).getProducts();
+  assert.deepEqual(list.map(p => [p.id, p.price]), [["ext_a", "0.1234567890"], ["2", "4.0000000000"], ["3", "2.5000000000"]]);
+});
+
+test("Telegram HTML in descriptions becomes plain text and ordinary text is untouched", async () => {
+  const cases = [
+    ['<tg-emoji emoji-id="5368">🔥</tg-emoji> Promo\nGaransi <b>30 hari</b>', "🔥 Promo\nGaransi 30 hari"],
+    ['<p>Baris satu</p><p>Baris <a href="https://example.org/?a=1&amp;b=2">dua</a></p>Tiga<br/>Empat', "Baris satu\nBaris dua\nTiga\nEmpat"],
+    ["A &amp; B, tulis &lt;b&gt;", "A & B, tulis <b>"],
+    ["3 < 5 dan 7 > 2, format <email>:<password>, a <b dan c> d", "3 < 5 dan 7 > 2, format <email>:<password>, a <b dan c> d"],
+  ];
+  const products = [...cases.map(([desc_en], i) => ({ ...netflix, id: String(i), desc_en })), { ...netflix, id: "kosong", desc_en: "<b></b>", desc_ar: "<i>وصف</i>" }];
+  const list = await new ShopBotReader(codeFor(base), budget, async () => Response.json({ success: true, products })).getProducts();
+  assert.deepEqual(list.map(p => p.description), [...cases.map(c => c[1]), "وصف"]);
+});
+
 test("failures are sanitized and rate limits pause the shared budget", async () => {
   let blocked = 0;
   const make = (response: () => Response) => new ShopBotReader(codeFor(base), { ...budget, async block(ms) { blocked = ms; } }, async () => response());

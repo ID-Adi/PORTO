@@ -11,9 +11,20 @@ const money = z.string().regex(/^\d+(\.\d+)?(e[+-]?\d{1,2})?$/i).transform(v => 
 const id = z.union([z.string(), z.int()]).transform(String).pipe(externalId);
 const text = z.string().nullish().transform(v => v?.trim() || null);
 
+// Deskripsi ditulis untuk Telegram, jadi sebagian memuat HTML. Hanya tag yang dikenal dan berbentuk utuh yang dibuang,
+// supaya teks seperti "<email>" atau "3 < 5" tetap apa adanya.
+const tag = /<(\/?)(tg-emoji|tg-spoiler|blockquote|strong|strike|span|code|pre|ins|del|em|br|hr|ul|ol|li|div|img|h[1-6]|[abiusp])((?:\s+[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))*)\s*\/?>/gi;
+const breaks = /^(?:br|hr|p|div|li|blockquote|h[1-6])$/i;
+const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', "#39": "'", apos: "'", nbsp: " " };
+const plain = (html: string) => html
+  .replace(tag, (_, close: string, name: string) => breaks.test(name) && (close || /^[bh]r$/i.test(name)) ? "\n" : "")
+  // Sekali jalan sesudah tag dibuang, supaya "&lt;b&gt;" menjadi teks dan bukan tag.
+  .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (_, name: string) => entities[name]);
+const description = z.string().nullish().transform(v => plain(v ?? "").trim() || null);
+
 const row = z.object({
-  id: id.optional(), _id: id.optional(), name_en: text, name_ar: text, desc_en: text, desc_ar: text,
-  your_price: money, stock: z.union([z.int(), z.literal("unlimited")]).nullish(), is_manual: z.boolean().default(false), source: z.string().nullish(),
+  id: id.optional(), _id: id.optional(), name_en: text, name_ar: text, desc_en: description, desc_ar: description,
+  your_price: money.nullish(), store_price: money.nullish(), stock: z.union([z.int(), z.literal("unlimited")]).nullish(), is_manual: z.boolean().default(false), source: z.string().nullish(),
 });
 const listDto = z.object({ success: z.literal(true), products: z.array(z.unknown()) });
 const balanceDto = z.object({ success: z.literal(true), balance: money });
@@ -25,7 +36,9 @@ function toProduct(raw: unknown): SupplierProduct & { inStock: boolean } {
   // "unlimited" berarti tersedia tanpa angka. Stok yang tidak disebut dianggap habis supaya tidak terjual tanpa barang.
   const stock = p.stock === "unlimited" ? null : Math.max(0, p.stock ?? 0);
   return { ...productDto.parse({
-    id: p.id ?? p._id, name: p.name_en ?? p.name_ar, description: p.desc_en ?? p.desc_ar, price: p.your_price,
+    id: p.id ?? p._id, name: p.name_en ?? p.name_ar, description: p.desc_en ?? p.desc_ar,
+    // your_price adalah harga khusus akun dan sering kosong. Tanpa kedua harga, baris ditolak dan tidak pernah dianggap gratis.
+    price: p.your_price ?? p.store_price,
     delivery: { type: p.is_manual ? "manual" : "instant" }, requiresEmailActivation: invitation, stock,
   }), inStock: stock !== 0 };
 }
@@ -51,7 +64,7 @@ export class ShopBotReader implements SupplierReader {
   constructor(connection: string, budget: Budget, transport: typeof fetch = fetch, options: Options = {}) {
     const { key, baseUrl } = parseConnection(connection);
     this.http = new SupplierHttp({ baseUrl, headers: { Authorization: "Bearer " + key }, blockMs: 60_000,
-      monetary: new Set(["your_price", "balance"]) }, budget, transport, options);
+      monetary: new Set(["your_price", "store_price", "balance"]) }, budget, transport, options);
   }
 
   async getProducts() {
