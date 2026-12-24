@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean, check, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable,
-  serial, text, timestamp, unique, uniqueIndex, varchar,
+  serial, text, timestamp, unique, uniqueIndex, varchar, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
 
@@ -439,3 +439,22 @@ export const shopAlerts = pgTable("shop_alerts", {
 export const heartbeats = pgTable("shop_heartbeats", {
   name: text("name").primaryKey(), at: time("at").notNull(), detail: jsonb("detail").$type<Record<string, unknown>>(),
 });
+
+/**
+ * Satu percakapan per akun, atau per token tamu. Token hanya disimpan sebagai hash dan tetap tercatat setelah ditautkan,
+ * supaya token bekas tidak bisa membuka percakapan akun atau memulai percakapan baru.
+ */
+export const chats = pgTable("shop_chats", {
+  ...base(), userId: text("user_id").unique().references(() => user.id, { onDelete: "cascade" }),
+  guestHash: text("guest_hash").unique(), mergedInto: integer("merged_into").references((): AnyPgColumn => chats.id, { onDelete: "cascade" }),
+  status: text("status", { enum: ["OPEN", "RESOLVED"] }).notNull().default("OPEN"),
+  lastMessageAt: time("last_message_at").defaultNow().notNull(),
+}, t => [index("shop_chat_recent").on(t.status, t.lastMessageAt), check("shop_chat_owner", sql`${t.userId} IS NOT NULL OR ${t.guestHash} IS NOT NULL`)]);
+export const chatMessages = pgTable("shop_chat_messages", {
+  id: serial("id").primaryKey(), chatId: integer("chat_id").notNull().references(() => chats.id, { onDelete: "cascade" }),
+  author: text("author", { enum: ["BUYER", "STAFF"] }).notNull(), staffId: text("staff_id").references(() => user.id, { onDelete: "set null" }),
+  // Dibuat di browser. Pengiriman ulang dengan ID yang sama tidak menambah pesan.
+  clientId: text("client_id").notNull(), body: text("body").notNull(),
+  createdAt: time("created_at").default(sql`clock_timestamp()`).notNull(), readAt: time("read_at"),
+}, t => [unique("shop_chat_once").on(t.chatId, t.author, t.clientId), index("shop_chat_thread").on(t.chatId, t.createdAt, t.id),
+  index("shop_chat_unread").on(t.chatId, t.author).where(sql`${t.readAt} IS NULL`)]);

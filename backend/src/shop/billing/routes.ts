@@ -18,6 +18,8 @@ import { ProviderError } from "../providers/contract.js";
 import { shopOrigins } from "../../auth/create-auth.js";
 import { financialAudit, gateways, methods, orders, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
 import { SlidingWindowRateLimiter } from "../../lib/sliding-window-rate-limit.js";
+import { ChatFeed } from "../chat.js";
+import { buyerChatRoutes, staffChatRoutes } from "../chat-routes.js";
 import { isBlocked, offer } from "../checkout.js";
 import type { ShopDb } from "../database.js";
 import { CatalogFeed } from "../live.js";
@@ -129,6 +131,11 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   app.get("/shop/catalog/products/:slug", open, async c => c.json(await store.publicProduct(db, z.string().regex(/^[a-z0-9-]{1,150}$/).parse(c.req.param("slug")))));
   app.post("/shop/catalog/lookup", open, bodyLimit({ maxSize: 16384 }), async c => c.json(await store.publicLookup(db, store.wishDto.parse(await c.req.json()).productIds)));
   app.post("/shop/cart/validate", open, bodyLimit({ maxSize: 16384 }), async c => c.json(await store.resolveCart(db, store.cartDto.parse(await c.req.json()).lines)));
+  // Chat pembeli juga terbuka untuk tamu, jadi memeriksa identitasnya sendiri.
+  const chatFeed = new ChatFeed(), replies = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 120 });
+  // Chat yang ramai tidak boleh menghabiskan jatah laporan panel, begitu juga sebaliknya.
+  const chatPanel = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 600 });
+  buyerChatRoutes(app, db, identify, chatFeed);
 
   for (const path of ["/shop/*", "/admin/shop/*"]) {
     app.use(path, bodyLimit({ maxSize: 65536 }), async (c, next) => {
@@ -147,7 +154,8 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
       const actor = await identify(c.req.raw.headers);
       if (!actor) return c.json({ error: "UNAUTHORIZED" }, 401);
       if (admin && !(await permissionsOf(db, actor)).length) return c.json({ error: "FORBIDDEN" }, 403);
-      if (!(admin ? panel : requests).hit(actor.id) || (c.req.method !== "GET" && !writes.hit(actor.id))) return c.json({ error: "LIMIT" }, 429);
+      const chatting = admin && /\/admin\/shop\/chats(\/|$)/.test(c.req.path);
+      if (!(chatting ? chatPanel : admin ? panel : requests).hit(actor.id) || (c.req.method !== "GET" && !(chatting ? replies : writes).hit(actor.id))) return c.json({ error: "LIMIT" }, 429);
       c.set("actor", actor);
       await next();
       measure(Math.round(performance.now() - began), c.res.status);
@@ -291,6 +299,7 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   app.get("/admin/shop/products/:id", need("shop.product.manage"), async c => c.json(await goods.productDetail(db, id(c))));
   app.patch("/admin/shop/products/:id", need("shop.product.manage"), async c => c.json(await goods.updateProduct(db, c.get("actor").id, id(c), await body(c, goods.productPatch))));
   app.post("/admin/shop/products/:id/state", need("shop.product.manage"), async c => c.json(await goods.changeProductState(db, c.get("actor").id, id(c), (await body(c, goods.stateDto)).action)));
+  app.post("/admin/shop/products/state", need("shop.product.manage"), async c => c.json(await goods.changeProductStates(db, c.get("actor").id, await body(c, goods.bulkStateDto))));
   app.post("/admin/shop/products/:id/variants", need("shop.pricing.manage"), async c => c.json(await goods.createVariant(db, c.get("actor").id, id(c), await body(c, goods.variantCreate)), 201));
   app.patch("/admin/shop/variants/:id", need("shop.pricing.manage"), async c => c.json(await goods.updateVariant(db, c.get("actor").id, id(c), await body(c, goods.variantDto))));
   app.post("/admin/shop/variants/:id/override", need("shop.pricing.manage"), async c => c.json(await goods.overrideVariant(db, c.get("actor").id, id(c), await body(c, goods.overrideDto))));
@@ -385,6 +394,8 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     const { limit, offset } = page(c);
     return c.json(await db.select().from(webhooks).orderBy(desc(webhooks.id)).limit(limit).offset(offset));
   });
+
+  staffChatRoutes(app, db, need("shop.chat.manage"), chatFeed);
 
   // Pengaturan dan operasional
   app.get("/admin/shop/settings", need("shop.settings.manage"), async c => c.json(await readSettings(db)));

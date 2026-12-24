@@ -6,7 +6,7 @@ import type { ShopDb } from "./database.js";
 
 export const permissions = ["shop.product.manage", "shop.supplier.sync", "shop.pricing.manage", "shop.order.review",
   "shop.refund.request", "shop.refund.approve", "shop.finance.view", "shop.finance.post", "shop.finance.reverse",
-  "shop.delivery.reveal", "shop.settings.manage"] as const;
+  "shop.delivery.reveal", "shop.chat.manage", "shop.settings.manage"] as const;
 export type Permission = typeof permissions[number];
 export type Actor = { id: string; email: string; role?: string | null };
 

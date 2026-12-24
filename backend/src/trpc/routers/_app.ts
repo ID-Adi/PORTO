@@ -49,11 +49,12 @@ type Settle = typeof import("../../shop/admin/settlement.js");
 /** Bentuk respons /api/admin/shop. Tanggal tiba sebagai string ISO setelah JSON. */
 export type ShopAdminData = {
   supplies: Result<Goods["supplyList"]>; supply: Result<Goods["supplyDetail"]>; preview: Result<Goods["previewImport"]>; imported: Result<Goods["importProducts"]>;
-  products: Result<Goods["productList"]>; product: Result<Goods["productDetail"]>; categories: Result<Goods["categoryList"]>; simulation: Result<Goods["simulatePrice"]>; rates: Result<Goods["rateHistory"]>;
+  products: Result<Goods["productList"]>; productStates: Result<Goods["changeProductStates"]>; product: Result<Goods["productDetail"]>; categories: Result<Goods["categoryList"]>; simulation: Result<Goods["simulatePrice"]>; rates: Result<Goods["rateHistory"]>;
   suppliers: Result<typeof import("../../shop/admin/supplier.js").supplierOverview>; balances: Result<typeof import("../../shop/admin/supplier.js").balanceHistory>;
   settlements: Result<Settle["listSettlements"]>; settlement: Result<Settle["settlementDetail"]>; unsettled: Result<Settle["unsettled"]>;
   journal: Result<typeof import("../../shop/admin/report.js").journalPage>; recurring: Result<typeof import("../../shop/admin/recurring.js").listRecurring>;
   settings: Result<typeof import("../../shop/settings.js").readSettings>; staff: Result<typeof import("../../shop/permissions.js").listStaff>;
   alerts: Result<typeof import("../../shop/admin/alerts.js").listAlerts>; operations: Result<typeof import("../../shop/admin/operations.js").operations>;
+  chats: Result<typeof import("../../shop/chat.js").listChats>; chat: Result<typeof import("../../shop/chat.js").staffThread>;
 };
 export type ShopPermission = import("../../shop/permissions.js").Permission;
