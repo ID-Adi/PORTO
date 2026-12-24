@@ -17,6 +17,7 @@ import {
   Menu,
   Network,
   Settings,
+  ShoppingBag,
   Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -39,6 +40,7 @@ import { cn } from "@/lib/utils";
 
 const navItems = [
   { href: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
+  { href: "/admin/shop", label: "PAWA Shop", icon: ShoppingBag },
   { href: "/admin/overview", label: "Overview", icon: LayoutList },
   { href: "/admin/socials", label: "Socials", icon: Link2 },
   { href: "/admin/projects", label: "Projects", icon: FolderKanban },

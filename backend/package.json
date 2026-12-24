@@ -16,7 +16,12 @@
     "db:seed:socials": "tsx --env-file=.env src/scripts/seed-socials.ts",
     "db:seed:overview": "tsx --env-file=.env src/scripts/seed-profile-overview.ts",
     "db:backfill:blog-categories": "tsx --env-file=.env src/scripts/backfill-blog-categories.ts",
-    "mcp:stdio": "tsx --env-file=.env src/mcp/stdio.ts"
+    "mcp:stdio": "tsx --env-file=.env src/mcp/stdio.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc",
+    "test": "node --import tsx --test src/shop/tests/*.test.ts",
+    "db:seed:shop": "node --env-file=.env --import tsx src/scripts/seed-shop.ts",
+    "shop:work": "node --env-file=.env --import tsx src/scripts/shop-worker.ts"
   },
   "dependencies": {
     "@breezystack/lamejs": "^1.2.7",
@@ -32,14 +37,16 @@
     "nodemailer": "^8.0.8",
     "postgres": "^3.4.9",
     "sharp": "^0.34.4",
-    "zod": "^4.3.6"
+    "zod": "^4.3.6",
+    "decimal.js-light": "2.5.1"
   },
   "devDependencies": {
     "@types/node": "^25.6.0",
     "@types/nodemailer": "^8.0.0",
     "drizzle-kit": "^0.31.10",
     "tsx": "^4.21.0",
-    "typescript": "^6.0.3"
+    "typescript": "^6.0.3",
+    "@electric-sql/pglite": "0.4.1"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

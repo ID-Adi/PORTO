@@ -1,0 +1,74 @@
+@import "tailwindcss" source("../");
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --breakpoint-*: initial;
+  --breakpoint-xs: 381px;
+  --breakpoint-sm: 601px;
+  --breakpoint-md: 761px;
+  --breakpoint-lg: 921px;
+  --breakpoint-xl: 1061px;
+
+  --color-paper: #fff;
+  --color-ink: #101012;
+  --color-muted: #64646d;
+  --color-line: #e4e4e7;
+  --color-stroke: #d8d8dc;
+  --color-subtle: #f6f6f7;
+  --color-dots: #dedee1;
+  --color-accent: #ff682e;
+  --spacing-gutter: 10px;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), Arial, sans-serif;
+  --font-mono: var(--font-geist-mono), monospace;
+}
+
+@layer base {
+  :root {
+    @variant xs { --spacing-gutter: 14px; }
+    @variant md { --spacing-gutter: 18px; }
+    @variant xl { --spacing-gutter: 28px; }
+  }
+  .dark {
+    --color-paper: #101012;
+    --color-ink: #f7f7f8;
+    --color-muted: #ababaf;
+    --color-line: #2b2b2f;
+    --color-stroke: #424247;
+    --color-subtle: #212124;
+    --color-dots: #323236;
+  }
+  body { @apply overflow-x-clip bg-paper font-sans text-sm leading-normal text-ink antialiased; }
+  ::selection { @apply bg-ink text-paper; }
+  button, select { @apply cursor-pointer; }
+  button, a { @apply inline-flex items-center gap-2 transition-colors motion-reduce:transition-none; }
+  button { @apply justify-center; }
+  :is(button, a, input):focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  .lucide { @apply size-[17px] shrink-0 stroke-[1.75]; }
+  h2, strong { @apply font-semibold leading-[1.4] tracking-[-.036em]; }
+  strong { @apply text-[17px] font-[620] tabular-nums; }
+}
+
+@utility screen-line {
+  position: relative;
+  &::after {
+    content: "";
+    @apply pointer-events-none absolute bottom-0 left-1/2 h-px w-screen -translate-x-1/2 bg-line;
+  }
+}
+
+@utility dotted-paper {
+  &::before {
+    content: "";
+    @apply absolute inset-0 -z-2;
+    background: radial-gradient(var(--color-dots) .9px, transparent 1px) center / 14px 14px;
+    mask-image: linear-gradient(110deg, transparent 26%, black 86%);
+    @variant sm { mask-image: linear-gradient(95deg, transparent 21%, black 69%); }
+  }
+}
+
+@utility hatch {
+  background: repeating-linear-gradient(135deg, transparent 0 4px, var(--color-line) 4px 5px);
+}

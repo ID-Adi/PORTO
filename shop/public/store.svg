@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="240" viewBox="0 0 230 120" shape-rendering="crispEdges">
+ <defs>
+  <pattern id="mesh" width="2" height="2" patternUnits="userSpaceOnUse">
+   <path fill="#99999f" d="M0 0h1v1H0zM1 1h1v1H1z"/>
+  </pattern>
+  <g id="spark">
+   <path d="M4 0h1v3h1v1h3v1H6v1H5v3H4V6H3V5H0V4h3V3h1z"/>
+  </g>
+  <g id="cloud" fill="white">
+   <path stroke="#aaaab0" d="M0 9V7h3V5h5V2h3V0h7v2h3v4h5v3z"/>
+   <path fill="#dddde0" d="M4 8h21V7H13v1zM18 4V3h1v2h-1z"/>
+  </g>
+  <g id="leaf">
+   <path fill="#18181b" d="M12 31V19h-2V3h2V0h3v3h2v10h2v-3h3V8h3v7h-2v4h-3v3h-3v3h2v-2h3v-2h5v4h-3v3h-4v2h-5v3h-3v-5H7v-3H4v-3H2v-6H0V9h4v2h3v3h2v3h2v6h1z"/>
+   <path fill="#858589" d="M12 4h1v7h1v7h-1v-5h-1zM3 13h1v3h2v4h2v2H5v-4H3zM22 12h1v2h-2v3h-2v-2h2v-2h1zM21 25h2v1h-2z"/>
+   <path fill="#fff" d="M11 30v-3H7v-3H5v-1h3v2h2v2h2v3zM17 24v-4h2v1h-1v3z"/>
+   <path d="M5 30h18v5h-2v8H7v-8H5z"/>
+   <path fill="#fff" d="M6 31h15v2H6zM8 35h11v6H8z"/>
+   <path fill="url(#mesh)" d="M15 35h5v6h-5z"/>
+  </g>
+  <g id="box">
+   <path d="M0 0h21v15H0z"/>
+   <path fill="#f9f9fa" d="M1 1h14v13H1z"/>
+   <path fill="#c6c6ca" d="M16 1h4v13h-4z"/>
+   <path fill="#fa7139" d="M6 1h4v5H6z"/>
+   <path d="M3 10h5v1H3zM3 12h3v1H3z"/>
+  </g>
+
+ </defs>
+ <g fill="#19191b">
+  <use href="#cloud" x="19" y="35"/>
+  <use href="#cloud" transform="translate(183 23) scale(.8)"/>
+  <use href="#spark" x="50" y="14"/>
+  <use href="#spark" x="202" y="57" fill="#fa6526"/>
+  <use href="#spark" x="27" y="70" fill="#fa6526"/>
+  <use href="#spark" x="161" y="11"/>
+  <path d="M62 32h1v3h-1zM61 33h3v1h-3zM34 17h1v3h-1zM33 18h3v1h-3zM180 41h1v4h-1zM178 43h5v1h-5z"/>
+  <path fill="#8e8e94" d="M16 108h198v1H16zM8 108h5v1H8zM218 108h7v1h-7zM39 112h26v1H39zM30 112h6v1h-6zM158 112h36v1h-36zM81 115h66v1H81z"/>
+  <path fill="url(#mesh)" d="M41 108h158v3H41z"/>
+  <!-- Shop fascia and rooftop sign -->
+  <path d="M60 32h110v76H60z"/>
+  <path fill="#fff" d="M62 34h105v72H62z"/>
+  <path fill="url(#mesh)" d="M162 35h5v71h-5z"/>
+  <path d="M58 29h114v6H58zM87 23h4v7h-4zM138 23h4v7h-4z"/>
+  <path fill="#fff" d="M60 30h110v2H60z"/>
+  <path d="M81 7h67v2h2v16h-2v2H81v-2h-2V9h2z"/>
+  <path fill="#fff" d="M82 9h65v1h1v13h-1v1H82v-1h-1V10h1z"/>
+  <path d="M92 22V11h9v2h2v4h-2v2h-6v3zm3-6h5v-3h-5zm10 6v-9h2v-2h6v2h2v9h-3v-3h-4v3zm3-6h4v-3h-4zm9-5h3v8h2v-5h2v5h2v-8h3v9h-2v2h-8v-2h-2zm14 11v-9h2v-2h6v2h2v9h-3v-3h-4v3zm3-6h4v-3h-4z" fill-rule="evenodd" transform="translate(-2)"/>
+  <!-- Window, door and reflections -->
+  <path d="M66 51h94v52H66z"/>
+  <path fill="#eeeff0" d="M68 57h56v30H68zM129 57h29v44h-29z"/>
+  <path fill="#cbcbce" d="M68 58h56v4H68zM129 58h29v4h-29zM68 62h3v22h-3zM129 62h2v38h-2z"/>
+  <path fill="#fff" d="M72 72l10-10h5L72 77zM72 80l18-18h2L72 82zM106 78l16-16v5l-11 11zM144 83l13-13v4l-9 9zM149 83l8-8v2l-6 6z"/>
+  <path d="M128 84h31v2h-31zM132 89h23v9h-23zM131 77h2v5h-2zM65 85h61v6H65z"/>
+  <path fill="#fff" d="M67 87h57v2H67zM133 90h21v7h-21zM68 91h56v9H68z"/>
+  <path fill="url(#mesh)" d="M68 91h56v3H68zM68 98h56v2H68z"/>
+  <path d="M137 68v-2h2v-2h2v-2h4v2h2v2h2v2h4v8h-19v-8z"/>
+  <path fill="#fff" d="M139 68v-1h2v-2h2v-1h1v2h2v2z"/>
+  <path fill="#ff722f" d="M135 69h17v6h-17z"/>
+  <path fill="#19191b" d="M137 70h3v4h-3zm4 0h3v3h-2v1h-1zm4 0h2v1h-1v2h1v1h-2zm3 0h3v4h-1v-3h-1v3h-1z"/>
+  <path fill="#ffad87" d="M138 71h1v2h-1zM142 71h1v1h-1z"/>
+  <!-- Cat at the counter -->
+  <path d="M88 85v-5h-2V67h3v2h2v2h8v-2h2v-2h3v13h-2v5z"/>
+  <path fill="#ff8545" d="M89 83v-4h-1v-9h1v2h2v1h9v-2h2v8h-2v4z"/>
+  <path fill="white" d="M90 82v-3h3v-2h4v2h3v4H90z"/>
+  <path d="M90 75h2v2h-2zM98 75h2v2h-2zM94 78h2v1h-2zM85 82h6v4h-6zM99 82h6v4h-6z"/>
+  <path fill="#fff" d="M86 83h4v2h-4zM100 83h4v2h-4z"/>
+  <path d="M72 81h11v4H72zM75 77h8v3h-8zM110 76h11v9h-11z"/>
+  <path fill="#fff" d="M73 82h8v2h-8zM77 78h5v1h-5zM111 77h8v7h-8z"/>
+  <path d="M114 77h2v3h-2z"/>
+  <!-- Segmented awning -->
+  <path d="M58 34h114v3h1v2h1v2h1v2h1v2h1v2h1v6H52v-6h1v-2h1v-2h1v-2h1v-2h1v-2h1z"/>
+  <path fill="#ff7638" d="M60 36h14L69 47h-16z"/>
+  <path d="M52 49h18v6h-2v2h-2v1H56v-1h-2v-2h-2z"/>
+  <path fill="#ff7638" d="M53 49h16v5h-2v2H55v-2h-2z"/>
+  <path fill="#fff" d="M76 36h14L87 47h-16z"/>
+  <path d="M70 49h18v6h-2v2h-2v1H74v-1h-2v-2h-2z"/>
+  <path fill="#fff" d="M71 49h16v5h-2v2H73v-2h-2z"/>
+  <path fill="#ff7638" d="M92 36h14L105 47h-16z"/>
+  <path d="M88 49h18v6h-2v2h-2v1H92v-1h-2v-2h-2z"/>
+  <path fill="#ff7638" d="M89 49h16v5h-2v2H91v-2h-2z"/>
+  <path fill="#fff" d="M108 36h14L123 47h-16z"/>
+  <path d="M106 49h18v6h-2v2h-2v1H110v-1h-2v-2h-2z"/>
+  <path fill="#fff" d="M107 49h16v5h-2v2H109v-2h-2z"/>
+  <path fill="#ff7638" d="M124 36h14L141 47h-16z"/>
+  <path d="M124 49h18v6h-2v2h-2v1H128v-1h-2v-2h-2z"/>
+  <path fill="#ff7638" d="M125 49h16v5h-2v2H127v-2h-2z"/>
+  <path fill="#fff" d="M140 36h14L159 47h-16z"/>
+  <path d="M142 49h18v6h-2v2h-2v1H146v-1h-2v-2h-2z"/>
+  <path fill="#fff" d="M143 49h16v5h-2v2H145v-2h-2z"/>
+  <path fill="#ff7638" d="M156 36h14L177 47h-16z"/>
+  <path d="M160 49h18v6h-2v2h-2v1H164v-1h-2v-2h-2z"/>
+  <path fill="#ff7638" d="M161 49h16v5h-2v2H163v-2h-2z"/>
+  <path fill="#19191b" d="M57 102h114v6H57zM124 105h39v6h-39z"/>
+  <path fill="white" d="M59 103h110v3H59zM126 106h35v3h-35z"/>
+  <path fill="#888" d="M127 108h34v1h-34z"/>
+  <use href="#leaf" x="32" y="65"/>
+  <use href="#leaf" transform="translate(200 71) scale(-.85 .86)"/>
+  <use href="#box" x="158" y="93"/>
+  <use href="#box" transform="translate(160 81) scale(.8)"/>
+  <use href="#box" transform="translate(174 98) scale(.72)"/>
+  <!-- Pavement sign -->
+  <path d="M61 87h17v3h2v8h2v10h-4v-4H62v4h-5V98h2v-8h2z"/>
+  <path fill="#fff" d="M62 88h14v6h-1v9H59v-5h1v-6h2zM78 96h1v5h1v2h-2z"/>
+  <path d="M63 90h11v6h-1v5H61v-4h1v-4h1z"/>
+  <path fill="#ff7638" d="M67 92h2v2h2v2h-2v2h-2v-2h-2v-2h2z"/>
+ </g>
+</svg>

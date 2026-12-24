@@ -1,0 +1,39 @@
+import { ProviderError, purchaseBody, type DigitalProductProvider, type Purchase, type SupplierOrder } from "./contract.js";
+import Decimal from "decimal.js-light";
+
+// Only deterministic fixtures. No network or supplier credentials.
+export const demoProvider: DigitalProductProvider = {
+  async getProducts() {
+    return ["demo-key", "demo-email"].map((id, index) => ({
+      id, name: index ? "Demo activation" : "Demo license", price: "5", publicPrice: "6",
+      stock: index ? null : 50, inStock: true, sold: 0,
+      delivery: { type: index ? "custom" : "instant" }, requiresEmailActivation: Boolean(index),
+    }));
+  },
+  async getProductById(id) {
+    const result = (await this.getProducts()).find(p => p.id === id);
+    if (!result) throw new ProviderError("HTTP", 404);
+    return result;
+  },
+  async getBalance() { return { telegramId: 0, balance: "10000" }; },
+  async createOrder(input: Purchase) {
+    purchaseBody(input);
+    const product = await this.getProductById(input.productId);
+    if (product.requiresEmailActivation !== input.requiresEmailActivation) throw new ProviderError("INVALID");
+    const id = [product.id, input.quantity, input.idempotencyKey].join(":");
+    if (!input.requiresEmailActivation) return this.getOrderStatus(id);
+    return {
+      orderId: id, status: "paid", quantity: input.quantity, product,
+      amount: new Decimal("5").times(input.quantity).toFixed(2), activation: { emails: input.emails, eta: "Demo" },
+      activationInstructions: ["Simulasi aktivasi"],
+    };
+  },
+  async getOrders() { return { orders: [], pagination: { page: 1, limit: 50, total: 0, pages: 0 } }; },
+  async getOrderStatus(orderId): Promise<SupplierOrder> {
+    const [id, units] = orderId.split(":");
+    const quantity = Number(units);
+    return { orderId, status: "delivered", product: await this.getProductById(id), quantity,
+      amount: new Decimal("5").times(quantity).toFixed(2),
+      deliveredKeys: Array.from({ length: quantity }, (_, i) => `DEMO-${i + 1}`) };
+  },
+};

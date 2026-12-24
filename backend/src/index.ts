@@ -5,6 +5,9 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 
 import { auth } from "./auth/index.js";
+import { db } from "./db/index.js";
+import { createShopAuthRoutes } from "./shop/auth-routes.js";
+import { billingRoutes } from "./shop/billing/routes.js";
 import { startToolRetentionSweeper } from "./lib/tool-retention.js";
 import { canvasAgentStreamRoute } from "./routes/canvas-agent-stream.js";
 import { mcpRoute } from "./routes/mcp.js";
@@ -42,7 +45,7 @@ app.use(
       "Cache-Control",
       "Pragma",
     ],
-    allowMethods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   }),
 );
 
@@ -63,6 +66,8 @@ registerPasswordResetRoutes(app);
 // Uses a regex route param (Hono doesn't support ** wildcards).
 app.all("/api/auth/:path{.+}", (c) => auth.handler(c.req.raw));
 
+app.route("/api/shop/auth", createShopAuthRoutes(db, auth));
+app.route("/api", billingRoutes(db, async headers => (await auth.api.getSession({ headers }))?.user ?? null));
 app.route("/api/canvas-agent", canvasAgentStreamRoute);
 app.route("/api/mcp", mcpRoute);
 app.route("/api/public", publicDataRoute);

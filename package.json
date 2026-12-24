@@ -15,6 +15,11 @@
     "dev:backend": "pnpm --dir backend dev",
     "db:generate": "pnpm --dir backend db:generate",
     "db:migrate": "pnpm --dir backend db:migrate",
-    "db:studio": "pnpm --dir backend db:studio"
+    "db:studio": "pnpm --dir backend db:studio",
+    "install:shop": "pnpm --dir shop install",
+    "dev:shop": "pnpm --dir shop dev",
+    "lint:shop": "pnpm --dir shop lint",
+    "build:shop": "pnpm --dir shop build",
+    "test:shop": "pnpm --dir shop test"
   }
 }
