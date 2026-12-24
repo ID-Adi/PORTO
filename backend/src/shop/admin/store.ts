@@ -4,6 +4,7 @@ import { financialAudit, orders, orderItems, orderStatus, payments, providerOrde
   statusHistory, shopProducts, variants, methods, exchangeRates, providers } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { isBlocked, offer } from "../checkout.js";
+import { readEmails } from "../fulfillment.js";
 import { decimal } from "../pricing.js";
 
 export const queryDto = z.object({ q: z.string().trim().max(120).default(""), status: z.enum(orderStatus.enumValues).optional(),
@@ -27,8 +28,10 @@ export async function detail(db: ShopDb, orderId: number) {
     merchantFee: orders.paymentFee, customerFee: orders.customerFee, origin: orders.origin,
     correlationId: orders.correlationId, paidAt: orders.paidAt, completedAt: orders.completedAt }).from(orders).where(eq(orders.id,orderId));
   if (!order) throw Error("NOT_FOUND");
-  const lines = await db.select({ id: orderItems.id, name: orderItems.productName, sku: orderItems.sku, qty: orderItems.quantity,
+  const rows = await db.select({ id: orderItems.id, name: orderItems.productName, sku: orderItems.sku, qty: orderItems.quantity,
     estimated: orderItems.estimatedCost, actual: orderItems.actualCost, status: orderItems.status, reason: providerOrders.lastError,
+    sealed: providerOrders.activationEmailsEncrypted, sealKey: providerOrders.idempotencyKey,
+    product: providerOrders.externalProductId, unitCost: providerOrders.unitCost, currency: providerOrders.currency,
     provider: providers.name, reference: providerOrders.externalOrderId, discountShare: orderItems.discountShare, feeShare: orderItems.feeShare, subtotal: orderItems.subtotal,
     snapshot: orderItems.pricingSnapshot, purchaseStartedAt: providerOrders.purchaseStartedAt, attempts: providerOrders.retryCount,
     units: sql<{ id: number; unit: number; status: string; deliveredAt: string | null }[]>`coalesce((select json_agg(json_build_object('id', d.id, 'unit', d.unit_index + 1, 'status', d.status, 'deliveredAt', d.delivered_at) order by d.unit_index)
@@ -36,6 +39,9 @@ export async function detail(db: ShopDb, orderId: number) {
     refunded: sql<number>`coalesce((select sum(l.quantity) from shop_refund_lines l join shop_refunds r on r.id = l.refund_id where l.order_item_id = shop_order_items.id and r.status not in ('REJECTED','FAILED')), 0)::int` })
     .from(orderItems).innerJoin(providerOrders,eq(orderItems.id,providerOrders.orderItemId))
     .innerJoin(providers,eq(providers.id,providerOrders.providerId)).where(eq(orderItems.orderId,orderId));
+  // Email aktivasi dibutuhkan saat admin membeli sendiri. Sesudah terkirim tidak ditampilkan lagi.
+  const lines = rows.map(({ sealed, sealKey, ...line }) => ({ ...line,
+    activationEmails: ["REVIEW", "WAITING"].includes(line.status) ? readEmails({ activationEmailsEncrypted: sealed, idempotencyKey: sealKey }) : [] }));
   const attempts = await db.select({ id: payments.id, method: payments.paymentMethod, total: payments.totalAmount,
     status: payments.status, reason: payments.reviewReason, accepted: payments.accepted, external: payments.externalPaymentId,
     at: payments.createdAt }).from(payments).where(eq(payments.orderId,orderId)).orderBy(desc(payments.id));

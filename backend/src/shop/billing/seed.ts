@@ -3,8 +3,16 @@ import { gateways, methods, providerProducts, providers, shopCategories, shopPro
 import { saveListing } from "../catalog.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
-import { dokuMethods } from "./doku.js";
+import { dokuConfigured, dokuLiveMethods, dokuMethods } from "./doku.js";
 import { codes } from "./gateway.js";
+
+/** Menyiapkan baris metode live sekali. Semua bank mulai nonaktif, admin menyalakan yang sudah aktif di DOKU. */
+export async function ensureLiveMethods(db: ShopDb) {
+  if (!dokuConfigured("live")) return;
+  await db.insert(gateways).values({ name: "DOKU", code: "doku-live", isActive: true, isSandbox: false, priority: 10, credentialReference: "DOKU_SECRET_KEY" }).onConflictDoNothing();
+  const [doku] = await db.select().from(gateways).where(eq(gateways.code, "doku-live"));
+  await db.insert(methods).values(dokuLiveMethods.map((m, i) => ({ ...m, paymentGatewayId: doku.id, isActive: false, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
+}
 
 export async function seedBilling(db: ShopDb) {
   if (!demoEnabled()) throw Error("DISABLED");

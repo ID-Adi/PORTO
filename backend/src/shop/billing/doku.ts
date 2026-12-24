@@ -8,11 +8,12 @@ import type { Event, Payment, PaymentGateway, Receipt } from "./gateway.js";
 import { calculateFee } from "./money.js";
 
 // DOKU Checkout, kontrak non-SNAP. Rujukan: developers.doku.com/accept-payments/doku-checkout
-// Hanya sandbox. Alamat produksi sengaja belum ada di sini.
-const base = "https://api-sandbox.doku.com";
+// Sandbox dan live memakai kode gateway, key dan path webhook yang terpisah, supaya uang uji tidak pernah tercampur uang asli.
+type Mode = "sandbox" | "live";
+const bases: Record<Mode, string> = { sandbox: "https://api-sandbox.doku.com", live: "https://api.doku.com" };
 const createPath = "/checkout/v1/payment", statusPath = "/orders/v1/status/";
 /** Harus sama persis dengan path Notification URL di dashboard, karena ikut ditandatangani. */
-export const dokuWebhookPath = "/api/shop/payments/webhooks/doku";
+export const dokuWebhookPaths: Record<Mode, string> = { sandbox: "/api/shop/payments/webhooks/doku", live: "/api/shop/payments/webhooks/doku-live" };
 // Pembayaran di detik terakhir baru terbaca di API status setelah sekitar satu menit.
 const expiryGraceMs = 120000;
 
@@ -28,6 +29,9 @@ export const dokuMethods = [
   { ...vaFee, code: "VIRTUAL_ACCOUNT_BANK_PERMATA", name: "Permata Virtual Account" },
 ] as const;
 
+/** QRIS live menyusul setelah aktif di DOKU. */
+export const dokuLiveMethods = dokuMethods.filter(m => m.category === "VIRTUAL_ACCOUNT");
+
 const created = z.object({ response: z.object({
   order: z.object({ invoice_number: z.string(), amount: z.union([z.string(), z.number()]) }),
   payment: z.object({ url: z.url() }),
@@ -37,14 +41,15 @@ const report = z.object({
   transaction: z.object({ status: z.string(), date: z.string().optional() }),
 });
 
-export function dokuConfigured() {
-  const { env, demo } = shopConfig();
-  return demo && Boolean(env.DOKU_SANDBOX_CLIENT_ID && env.DOKU_SANDBOX_SECRET_KEY);
+/** Key cukup untuk memeriksa pembayaran yang sudah ada. Membuat pembayaran baru dijaga terpisah oleh guardEffect. */
+export function dokuConfigured(mode: Mode) {
+  const { env, demo, local } = shopConfig();
+  return mode === "live" ? !local && Boolean(env.DOKU_CLIENT_ID && env.DOKU_SECRET_KEY) : demo && Boolean(env.DOKU_SANDBOX_CLIENT_ID && env.DOKU_SANDBOX_SECRET_KEY);
 }
-function credentials() {
+function credentials(mode: Mode) {
   const { env } = shopConfig();
-  if (!dokuConfigured()) throw Error("DISABLED");
-  return { client: env.DOKU_SANDBOX_CLIENT_ID!, secret: env.DOKU_SANDBOX_SECRET_KEY! };
+  if (!dokuConfigured(mode)) throw Error("DISABLED");
+  return mode === "live" ? { client: env.DOKU_CLIENT_ID!, secret: env.DOKU_SECRET_KEY! } : { client: env.DOKU_SANDBOX_CLIENT_ID!, secret: env.DOKU_SANDBOX_SECRET_KEY! };
 }
 
 export function dokuSignature(secret: string, part: { client: string; requestId: string; timestamp: string; target: string; body?: string }) {
@@ -64,16 +69,16 @@ const externalId = (reference: string) => "DOKU:" + reference;
 export class DokuGateway implements PaymentGateway {
   // Pembatalan butuh aktivasi di dashboard. Refund QRIS dan VA tidak tersedia di Checkout, jadi dilakukan manual.
   capabilities = { cancel: false, refund: false, partialRefund: false, webhook: true, settlement: false, refundReplaySafe: false, delayedStatus: true };
-  constructor(private db: ShopDb, private transport: typeof fetch = (...args) => fetch(...args)) { credentials(); }
+  constructor(private db: ShopDb, private mode: Mode, private transport: typeof fetch = (...args) => fetch(...args)) { credentials(mode); }
   calculateFee = calculateFee;
-  async getPaymentMethods() { return dokuMethods.map(m => m.code); }
+  async getPaymentMethods() { return (this.mode === "live" ? dokuLiveMethods : dokuMethods).map(m => m.code); }
 
   private async call(target: string, requestId: string, payload?: object) {
-    const { client, secret } = credentials();
+    const { client, secret } = credentials(this.mode);
     const timestamp = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
     const body = payload && JSON.stringify(payload);
     try {
-      const res = await this.transport(base + target, { method: body ? "POST" : "GET", body, redirect: "error", signal: AbortSignal.timeout(10000), headers: {
+      const res = await this.transport(bases[this.mode] + target, { method: body ? "POST" : "GET", body, redirect: "error", signal: AbortSignal.timeout(10000), headers: {
         "Client-Id": client, "Request-Id": requestId, "Request-Timestamp": timestamp, ...(body && { "Content-Type": "application/json" }),
         Signature: dokuSignature(secret, { client, requestId, timestamp, target, body }),
       } });
@@ -128,10 +133,10 @@ export class DokuGateway implements PaymentGateway {
   }
 
   verifyWebhook(raw: string, headers: Headers) {
-    const { client, secret } = credentials();
+    const { client, secret } = credentials(this.mode);
     const [requestId, timestamp, signature] = ["request-id", "request-timestamp", "signature"].map(name => headers.get(name) ?? "");
     if (!requestId || !timestamp || headers.get("client-id") !== client) return false;
-    const expected = Buffer.from(dokuSignature(secret, { client, requestId, timestamp, target: dokuWebhookPath, body: raw })), actual = Buffer.from(signature);
+    const expected = Buffer.from(dokuSignature(secret, { client, requestId, timestamp, target: dokuWebhookPaths[this.mode], body: raw })), actual = Buffer.from(signature);
     return expected.length === actual.length && timingSafeEqual(expected, actual);
   }
   parseWebhook(raw: string, headers: Headers): Event {

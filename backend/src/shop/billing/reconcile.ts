@@ -3,7 +3,8 @@ import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { gateways, orderItems, orders, paymentHistory, payments, providerOrders, providers, statusHistory, webhooks } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { initialize } from "./checkout.js";
-import { gateway, type Payment } from "./gateway.js";
+import { dokuConfigured } from "./doku.js";
+import { gateway, isLiveGateway, type Payment } from "./gateway.js";
 import { notify } from "./notices.js";
 import { postPayment } from "../journal.js";
 
@@ -52,7 +53,8 @@ export async function reconcile(db: ShopDb, attempt: Payment, source: string, ca
     if (paid) await postPayment(tx, updated, order);
     if (reviewReason) await notify(tx, order.id, "ADMIN", p.id);
     if (order.paidAt || (!paid && last.id !== p.id)) return updated;
-    const status = next === "PAID" ? (late ? "MANUAL_REVIEW" : "PROCESSING") : next;
+    const live = isLiveGateway(p.paymentGateway);
+    const status = next === "PAID" ? (late || live ? "MANUAL_REVIEW" : "PROCESSING") : next;
     await tx.update(orders).set({ status, paymentStatus: next, paidAt: updated.paidAt,
       cancelledAt: updated.cancelledAt, grandTotal: p.totalAmount!, customerFee: p.customerFee, paymentFee: p.merchantFee })
       .where(eq(orders.id, order.id));
@@ -65,12 +67,19 @@ export async function reconcile(db: ShopDb, attempt: Payment, source: string, ca
         .innerJoin(providerOrders, eq(providerOrders.orderItemId, orderItems.id))
         .innerJoin(providers, eq(providers.id, providerOrders.providerId)).where(eq(orderItems.orderId, order.id));
       if (!lines.length || lines.some(l => l.provider !== "demo")) throw Error("DISABLED");
-      // Semua gateway yang ada hanya untuk uji, jadi pembayarannya tidak boleh memicu supplier asli.
+      // Hanya gateway uji yang sampai di sini, jadi pembayarannya tidak boleh memicu supplier asli.
       // Durable outbox. One job per order item, created at checkout with a permanent upstream key.
       await tx.update(orderItems).set({ status: "READY" }).where(eq(orderItems.orderId, order.id));
       await tx.update(providerOrders).set({ status: "READY", nextRetryAt: now }).where(and(
         inArray(providerOrders.orderItemId, lines.map(l => l.id)), eq(providerOrders.status, "WAITING")));
       await notify(tx, order.id, "PROCESSING");
+    }
+    // Pembelian live belum ada. Pesanan asli yang lunas berhenti di peninjauan admin dan tidak pernah membeli ke supplier.
+    if (paid && live && !late) {
+      const items = tx.select({ id: orderItems.id }).from(orderItems).where(eq(orderItems.orderId, order.id));
+      await tx.update(providerOrders).set({ status: "REVIEW", lastError: "MANUAL_FULFILLMENT" }).where(inArray(providerOrders.orderItemId, items));
+      await tx.update(orderItems).set({ status: "REVIEW" }).where(eq(orderItems.orderId, order.id));
+      await notify(tx, order.id, "FULFILL");
     }
     return updated;
   });
@@ -139,4 +148,17 @@ export async function sweep(db: ShopDb) {
         .where(and(eq(payments.id, p.id), eq(payments.status, p.status)));
     }
   }
+}
+
+/** Production tidak punya worker terpisah, jadi pembayaran asli diperiksa di proses API. Aman bila lebih dari satu proses berjalan. */
+export function startPaymentSweeper(db: ShopDb) {
+  if (!dokuConfigured("live")) return;
+  let busy = false;
+  setInterval(async () => {
+    if (busy) return;
+    busy = true;
+    try { await sweep(db); }
+    catch { console.warn("[shop] payment check failed"); }
+    finally { busy = false; }
+  }, 15_000).unref();
 }

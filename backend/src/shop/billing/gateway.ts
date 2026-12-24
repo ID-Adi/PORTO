@@ -4,7 +4,7 @@ import { z } from "zod";
 import { mockLedger, type payments } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
-import { guardEffect, type Origin } from "../config.js";
+import { guardEffect, shopConfig, type Origin } from "../config.js";
 import { DokuGateway, dokuConfigured } from "./doku.js";
 import { calculateFee } from "./money.js";
 
@@ -101,11 +101,12 @@ export class MockPaymentGateway implements PaymentGateway {
 }
 
 // Register new strategies here only after validating their documented API and signature scheme.
-const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db) };
-// Keduanya hanya untuk uji. Gateway live belum ada.
-const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: dokuConfigured };
+const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db, "sandbox"), "doku-live": db => new DokuGateway(db, "live") };
+const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: () => dokuConfigured("sandbox"), "doku-live": () => dokuConfigured("live") };
+export const isLiveGateway = (code: string) => code === "doku-live";
+/** Boleh ditawarkan di checkout. Mematikan SHOP_ALLOW_PAYMENT menutup pembayaran baru, tetapi yang sudah dibuat tetap diperiksa. */
 export function gatewayAvailable(code: string, sandbox: boolean) {
-  return Object.hasOwn(adapters, code) && sandbox && usable[code]();
+  return Object.hasOwn(adapters, code) && sandbox === !isLiveGateway(code) && usable[code]() && (sandbox || shopConfig().env.SHOP_ALLOW_PAYMENT);
 }
 
 export function gateway(db: ShopDb, code: string) {

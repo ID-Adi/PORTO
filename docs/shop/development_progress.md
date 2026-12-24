@@ -379,8 +379,12 @@ BLOCKED · EXTERNALLY_BLOCKED
 
 - **Implementasi** — Adapter DOKU Checkout sandbox di `backend/src/shop/billing/doku.ts`. Pembayaran di halaman DOKU, notifikasi bertanda tangan, dan cek status lewat server.
 - **Bukti** — `backend/src/shop/tests/doku.test.ts` dengan server DOKU tiruan yang memeriksa tanda tangan menurut dokumentasi
-- **Batas** — **Pemilik:** owner toko. **Perlu:** akun DOKU dan key sandbox di server. Belum diuji ke sandbox asli. Refund dan pembatalan lewat API tidak didukung adapter ini. Alamat produksi DOKU belum dipasang
-- **Webhook** — `POST /api/shop/payments/webhooks/doku`. Path ini ikut ditandatangani dan harus sama dengan Notification URL di dashboard
+- **Batas** — **Pemilik:** owner toko. **Perlu:** QRIS aktif di akun sandbox dan Notification URL yang dapat dijangkau DOKU. Sandbox asli sudah diuji pada 2026-12-24 dengan VA BRI: buat pembayaran, bayar di simulator, status lunas lewat cek status, dan pesanan demo terkirim. Belum terbukti: QRIS (`PAYMENT CHANNEL IS INACTIVE`) dan notifikasi asli dari DOKU. Refund dan pembatalan lewat API tidak didukung adapter ini. Gateway live `doku-live` (khusus VA) sudah ada, mati secara default, dan baru diuji dengan DOKU tiruan
+- **Webhook** — `POST /api/shop/payments/webhooks/doku`. Path ini ikut ditandatangani dan harus sama dengan Notification URL di dashboard. Live memakai `/api/shop/payments/webhooks/doku-live`
+- **Menyalakan live** — Isi `DOKU_CLIENT_ID`, `DOKU_SECRET_KEY`, `SHOP_STOREFRONT_URL=https://shop.pawa.my.id` dan `SHOP_ALLOW_PAYMENT=true` di `backend/.env` production, mulai ulang backend, lalu aktifkan bank di Admin > Shop > Pengaturan > Metode bayar. Semua bank mulai nonaktif
+- **Mematikan live** — `SHOP_ALLOW_PAYMENT=false` menutup pembayaran baru. Biarkan key tetap terisi sampai pembayaran yang terbuka selesai diperiksa
+- **Setelah lunas** — Pesanan asli berhenti di MANUAL_REVIEW. Admin membeli sendiri di supplier, lalu mengisi hasil dan modalnya di detail pesanan (aksi DELIVER). Refund dan pencatatannya masih di luar aplikasi
+- **Syarat sebelum live** — SMTP di `backend/.env` production masih kosong. Tanpa itu kode pendaftaran pembeli dan email pesanan tidak terkirim. Sesudah diisi, `SHOP_SEND_EMAILS=true` menyalakan email pesanan dari proses API
 
 ### P5-003 bukti
 

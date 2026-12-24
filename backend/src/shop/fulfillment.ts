@@ -21,7 +21,7 @@ const unit = z.object({
   deliveredKey: z.string().nullable(), activationEmail: z.email().nullable(),
   activationInstructions: z.array(z.json()), activationEta: z.string().nullable(),
 });
-const readEmails = (job: Job) => job.activationEmailsEncrypted
+export const readEmails = (job: Pick<Job, "activationEmailsEncrypted" | "idempotencyKey">) => job.activationEmailsEncrypted
   ? z.array(z.email()).parse(unseal(job.activationEmailsEncrypted, job.idempotencyKey)) : [];
 
 async function claim(db: ShopDb) {
@@ -217,10 +217,16 @@ export const reviewDto = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("ATTACH"), externalOrderId: externalId.optional(), reason: z.string().trim().min(5).max(300) }),
   z.strictObject({ action: z.literal("RETRY"), confirmedNotPurchased: z.boolean().default(false), reason: z.string().trim().min(5).max(300) }),
   z.strictObject({ action: z.literal("CLOSE"), reason: z.string().trim().min(5).max(300) }),
+  // Isi per unit, urut. cost adalah total yang didebit supplier dalam mata uang supplier.
+  z.strictObject({ action: z.literal("DELIVER"), externalOrderId: externalId.optional(),
+    keys: z.array(z.string().trim().min(1).max(8000)).min(1).max(100).refine(k => new Set(k).size === k.length),
+    cost: z.string().regex(/^\d{1,12}(\.\d{1,10})?$/).refine(v => new Decimal(v).gt(0)),
+    reason: z.string().trim().min(5).max(300).default("Dikirim manual") }),
 ]);
 /**
  * Resolusi per item. ATTACH hanya membaca order supplier yang sudah ada, RETRY hanya untuk unit yang terbukti belum dibeli,
  * CLOSE menghentikan pengiriman sisa unit sehingga hanya refund yang tersisa.
+ * DELIVER hanya untuk pesanan asli: admin membeli sendiri di supplier, lalu mengisi hasilnya.
  */
 export async function resolveReview(db: ShopDb, actor: string, itemId: number, input: z.input<typeof reviewDto>) {
   const data = reviewDto.parse(input);
@@ -230,6 +236,8 @@ export async function resolveReview(db: ShopDb, actor: string, itemId: number, i
     const [order] = await tx.select().from(orders).where(eq(orders.id, found.orderId)).for("update");
     const [job] = await tx.select().from(jobs).where(eq(jobs.orderItemId, itemId)).for("update");
     if (order.status !== "MANUAL_REVIEW" || !["REVIEW", "WAITING", "READY"].includes(job.status)) throw Error("INVALID_STATE");
+    // Worker live belum ada. RETRY dan ATTACH akan menggantung karena tidak ada yang memprosesnya.
+    if (data.action !== "CLOSE" && (order.origin === "LIVE") !== (data.action === "DELIVER")) throw Error("CAPABILITY_UNAVAILABLE");
     const [refunded] = await tx.select({ id: refundLines.id }).from(refundLines).innerJoin(refunds, eq(refunds.id, refundLines.refundId))
       .where(and(eq(refundLines.orderItemId, itemId), notInArray(refunds.status, ["REJECTED", "FAILED"]))).limit(1);
     if (refunded && data.action !== "CLOSE") throw Error("REFUND_EXISTS");
@@ -243,6 +251,20 @@ export async function resolveReview(db: ShopDb, actor: string, itemId: number, i
       if (used) throw Error("REFERENCE_USED");
       status = "POLLING";
       patch = { externalOrderId };
+    } else if (data.action === "DELIVER") {
+      if (data.keys.length !== job.quantity) throw Error("UNIT_COUNT");
+      if (data.externalOrderId) {
+        const [used] = await tx.select({ id: jobs.id }).from(jobs).where(and(eq(jobs.providerId, job.providerId), eq(jobs.externalOrderId, data.externalOrderId), ne(jobs.id, job.id)));
+        if (used) throw Error("REFERENCE_USED");
+      }
+      const [line] = await tx.select().from(orderItems).where(eq(orderItems.id, itemId));
+      await persistUnits(tx, job, { orderId: data.externalOrderId ?? "manual", status: "delivered", product: { id: job.externalProductId, name: line.productName },
+        quantity: job.quantity, amount: data.cost, deliveredKey: null, deliveredKeys: data.keys }, now);
+      const actualCost = await postPurchase(tx, job, order, data.cost, now);
+      await postDeliveries(tx, job, line, order, actualCost);
+      await tx.update(orderItems).set({ actualCost, profit: realized(line.subtotal, actualCost, "1", line.feeShare, line.discountShare).grossProfit }).where(eq(orderItems.id, itemId));
+      status = "DELIVERED";
+      patch = { externalOrderId: data.externalOrderId ?? null, externalStatus: "manual", amount: data.cost, amountIdr: actualCost, purchaseStartedAt: now, deliveredAt: now };
     } else if (data.action === "RETRY") {
       if (job.externalOrderId) throw Error("ALREADY_PURCHASED");
       if (job.purchaseStartedAt && !data.confirmedNotPurchased) throw Error("CONFIRMATION_REQUIRED");
@@ -253,7 +275,7 @@ export async function resolveReview(db: ShopDb, actor: string, itemId: number, i
       patch = {};
     }
     await tx.update(jobs).set({ ...patch, status, retryCount: 0, claimToken: null, lastError: null,
-      nextRetryAt: status === "CANCELLED" ? null : now }).where(eq(jobs.id, job.id));
+      nextRetryAt: status === "CANCELLED" || status === "DELIVERED" ? null : now }).where(eq(jobs.id, job.id));
     await tx.update(orderItems).set({ status }).where(eq(orderItems.id, itemId));
     if (status === "CANCELLED") await tx.update(deliveries).set({ status: "CANCELLED" })
       .where(and(eq(deliveries.providerOrderId, job.id), ne(deliveries.status, "DELIVERED")));

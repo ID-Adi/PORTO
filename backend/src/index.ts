@@ -9,6 +9,9 @@ import { db } from "./db/index.js";
 import { createShopAuthRoutes } from "./shop/auth-routes.js";
 import { billingRoutes } from "./shop/billing/routes.js";
 import { assertShopConfig } from "./shop/config.js";
+import { startNoticeSender } from "./shop/billing/notices.js";
+import { startPaymentSweeper } from "./shop/billing/reconcile.js";
+import { ensureLiveMethods } from "./shop/billing/seed.js";
 import { startSupplierPoller } from "./shop/live.js";
 import { startRateRefresher } from "./shop/rates.js";
 import { startToolRetentionSweeper } from "./lib/tool-retention.js";
@@ -109,6 +112,9 @@ app.get("/", (c) => c.json({ status: "ok" }));
 startToolRetentionSweeper();
 startRateRefresher(db);
 startSupplierPoller(db);
+ensureLiveMethods(db).catch(() => console.error("[shop] payment methods not prepared"));
+startPaymentSweeper(db);
+startNoticeSender(db);
 
 const port = Number(process.env.PORT) || 4002;
 serve({ fetch: app.fetch, port }, (info) => {
