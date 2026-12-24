@@ -14,16 +14,28 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
   const blogPosts = (await getPublicBlogPosts()) ?? [];
 
+  // `lastmod` harus mencerminkan perubahan konten nyata. `new Date()` membuat
+  // semua URL "berubah" setiap build/deploy — sinyal yang diabaikan crawler.
+  // Route statis dibiarkan tanpa lastModified; /blog memakai tanggal artikel
+  // terbaru, detail artikel memakai tanggal publikasinya.
+  const latestPostDate = blogPosts.reduce<Date | null>((latest, post) => {
+    const date = new Date(post.updatedAt ?? post.publishedAt ?? post.createdAt);
+    if (Number.isNaN(date.getTime())) return latest;
+    return !latest || date > latest ? date : latest;
+  }, null);
+
   return [
     ...staticRoutes.map((route) => ({
       url: absoluteUrl(route.path),
-      lastModified: new Date(),
+      ...(route.path === "/blog" && latestPostDate
+        ? { lastModified: latestPostDate }
+        : {}),
       changeFrequency: "weekly" as const,
       priority: route.priority,
     })),
     ...blogPosts.map((post) => ({
       url: absoluteUrl(`/blog/${post.slug}`),
-      lastModified: new Date(post.publishedAt ?? post.createdAt),
+      lastModified: new Date(post.updatedAt ?? post.publishedAt ?? post.createdAt),
       changeFrequency: "weekly" as const,
       priority: 0.7,
     })),

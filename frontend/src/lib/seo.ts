@@ -14,6 +14,24 @@ export function absoluteUrl(path: string) {
   return `${siteUrl}${path}`;
 }
 
+/**
+ * Canonical + autodiscovery feed RSS. Dipakai semua route publik supaya
+ * `/api/rss` ditemukan crawler lewat `<link rel="alternate">` di tiap halaman.
+ */
+export function routeAlternates(path: string): Metadata["alternates"] {
+  return {
+    canonical: absoluteUrl(path),
+    types: {
+      "application/rss+xml": [
+        {
+          url: absoluteUrl("/api/rss"),
+          title: `${siteConfig.name} — Feed Artikel`,
+        },
+      ],
+    },
+  };
+}
+
 export function createRouteMetadata({
   title,
   description,
@@ -25,7 +43,7 @@ export function createRouteMetadata({
   return {
     title,
     description,
-    alternates: { canonical: url },
+    alternates: routeAlternates(path),
     openGraph: {
       type: "website",
       title,

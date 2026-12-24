@@ -314,15 +314,30 @@ export function BlogPostView({
                     remarkPlugins={remarkPlugins}
                     rehypePlugins={rehypePlugins}
                     components={{
+                      h1: ({ children, node: _node, ...props }) => {
+                        // Konten laporan membuka artikel dengan `# Judul`, sementara
+                        // halaman sudah punya H1 dari `post.title`. Render sebagai H2
+                        // dengan tampilan identik — satu H1 per halaman.
+                        return (
+                          <h2
+                            {...props}
+                            className="not-prose mt-8 first:mt-0 font-heading text-[2.143em] leading-[1.2] font-extrabold text-foreground"
+                          >
+                            {children}
+                          </h2>
+                        );
+                      },
                       img: ({ src, alt }) => (
                         <ProgressiveImage
                           src={typeof src === "string" ? src : null}
-                          alt={alt ?? "Illustration"}
+                          // Alt kosong dari markdown (`![](url)`) jatuh ke judul
+                          // artikel, bukan dibiarkan tanpa teks alternatif.
+                          alt={alt?.trim() ? alt : post.title}
                           fit="contain"
                           aspectRatio="16 / 10"
                         />
                       ),
-                      h2: ({ children, ...props }) => {
+                      h2: ({ children, node: _node, ...props }) => {
                         const text = getPlainText(children);
                         const Icon = getHeadingIcon(text);
                         return (
@@ -337,7 +352,7 @@ export function BlogPostView({
                           </h2>
                         );
                       },
-                      h3: ({ children, ...props }) => {
+                      h3: ({ children, node: _node, ...props }) => {
                         const text = getPlainText(children);
                         const Icon = getHeadingIcon(text);
                         return (
@@ -353,7 +368,7 @@ export function BlogPostView({
                           </h3>
                         );
                       },
-                      a: ({ children, href, ...props }) => (
+                      a: ({ children, href, node: _node, ...props }) => (
                         <a
                           {...props}
                           href={href}
@@ -370,7 +385,7 @@ export function BlogPostView({
                           {children}
                         </a>
                       ),
-                      table: ({ children, ...props }) => (
+                      table: ({ children, node: _node, ...props }) => (
                         <div className="not-prose my-7 overflow-x-auto border border-(--line) bg-(--background)">
                           <table
                             {...props}
@@ -380,7 +395,7 @@ export function BlogPostView({
                           </table>
                         </div>
                       ),
-                      thead: ({ children, ...props }) => (
+                      thead: ({ children, node: _node, ...props }) => (
                         <thead
                           {...props}
                           className="border-b border-(--line) bg-(--muted)/35"
@@ -388,7 +403,7 @@ export function BlogPostView({
                           {children}
                         </thead>
                       ),
-                      th: ({ children, ...props }) => (
+                      th: ({ children, node: _node, ...props }) => (
                         <th
                           {...props}
                           className="whitespace-nowrap px-3 py-2.5 font-mono text-[11px] font-semibold tracking-[0.12em] text-(--foreground) uppercase after:content-none"
@@ -396,7 +411,7 @@ export function BlogPostView({
                           {children}
                         </th>
                       ),
-                      td: ({ children, ...props }) => (
+                      td: ({ children, node: _node, ...props }) => (
                         <td
                           {...props}
                           className="border-t border-(--line) px-3 py-2.5 align-top text-[13px] leading-relaxed text-(--foreground)"
@@ -404,7 +419,7 @@ export function BlogPostView({
                           {children}
                         </td>
                       ),
-                      blockquote: ({ children, ...props }) => (
+                      blockquote: ({ children, node: _node, ...props }) => (
                         <blockquote
                           {...props}
                           className="not-prose my-6 border-l-2 border-(--foreground) bg-(--muted)/25 px-4 py-3 text-sm leading-relaxed text-(--muted-foreground)"

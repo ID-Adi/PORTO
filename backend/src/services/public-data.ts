@@ -220,6 +220,7 @@ export async function listPublicBlogPosts(category?: BlogCategory) {
       coverUrl: blogPosts.coverUrl,
       published: blogPosts.published,
       publishedAt: blogPosts.publishedAt,
+      updatedAt: blogPosts.updatedAt,
       createdAt: blogPosts.createdAt,
     })
     .from(blogPosts)

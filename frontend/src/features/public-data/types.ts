@@ -56,6 +56,9 @@ export type PublicBlogPost = {
   published: boolean;
   publishedAt: Date | string | null;
   createdAt: Date | string;
+  // Dikirim endpoint detail (`blog/:slug`) dan list, dipakai untuk dateModified
+  // JSON-LD dan `lastmod` sitemap/RSS.
+  updatedAt?: Date | string | null;
 };
 
 export type PublicExperiencePosition = {

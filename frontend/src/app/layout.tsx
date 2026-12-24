@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { GeistMono } from "geist/font/mono";
-import { GeistPixelSquare } from "geist/font/pixel";
 import { GeistSans } from "geist/font/sans";
 import NextTopLoader from "nextjs-toploader";
 
@@ -8,13 +7,13 @@ import { homePageContent } from "@/features/home/data/landing-content";
 import { siteConfig } from "@/config/site";
 import { AppProviders } from "@/context/app-providers";
 import { ScrollToTop } from "@/layout/scroll-to-top";
+import { absoluteUrl, siteUrl } from "@/lib/seo";
 
 import "./globals.css";
 
 const fontVariables = [
   GeistSans.variable,
   GeistMono.variable,
-  GeistPixelSquare.variable,
   "[--font-sans:var(--font-geist-sans)]",
   "[--font-mono:var(--font-geist-mono)]",
 ].join(" ");
@@ -68,45 +67,66 @@ type RootLayoutProps = {
 const personJsonLd = {
   "@context": "https://schema.org",
   "@type": "Person",
+  "@id": `${siteUrl}/#person`,
   name: homePageContent.name,
   url: siteConfig.url,
   image: new URL(homePageContent.avatarUrl, siteConfig.url).toString(),
   jobTitle: "Design Engineer",
   worksFor: {
-    "@type": "Organization",
-    name: "PORTO",
+    "@id": `${siteUrl}/#organization`,
+  },
+};
+
+const organizationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "Organization",
+  "@id": `${siteUrl}/#organization`,
+  name: siteConfig.name,
+  url: siteConfig.url,
+  logo: {
+    "@type": "ImageObject",
+    url: absoluteUrl("/icon-512.png"),
+    width: 512,
+    height: 512,
   },
 };
 
 const websiteJsonLd = {
   "@context": "https://schema.org",
   "@type": "WebSite",
+  "@id": `${siteUrl}/#website`,
   name: siteConfig.name,
   url: siteConfig.url,
   description: siteConfig.description,
+  inLanguage: "id",
+  publisher: {
+    "@id": `${siteUrl}/#organization`,
+  },
 };
 
-const structuredDataJson = JSON.stringify([personJsonLd, websiteJsonLd]).replace(
-  /</g,
-  "\\u003c"
-);
+const structuredDataJson = JSON.stringify([
+  personJsonLd,
+  organizationJsonLd,
+  websiteJsonLd,
+]).replace(/</g, "\\u003c");
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
     <html
-      lang="en"
+      lang="id"
       className={fontVariables}
       data-theme="light"
       style={{ colorScheme: "light" }}
       suppressHydrationWarning
     >
-      <head>
+      <body suppressHydrationWarning>
+        {/* JSON-LD site-wide (Person, Organization, WebSite).
+            Ditaruh di body, bukan <head> manual: React 19 meng-hoist script
+            head sehingga pada route ber-prerender bisa ter-inject dua kali. */}
         <script
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: structuredDataJson }}
         />
-      </head>
-      <body suppressHydrationWarning>
         {/* Top loading bar — indikator transisi rute (warna gold pastel) */}
         <NextTopLoader
           color="#E6C87D"

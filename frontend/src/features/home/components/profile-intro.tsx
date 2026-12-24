@@ -82,7 +82,7 @@ function HeroFlip({
     <div className="relative flex h-full items-center overflow-hidden">
       <TextFlip
         as={motion.span}
-        className="font-pixel-square text-sm text-balance text-(--muted-foreground)"
+        className="font-mono text-sm text-balance text-(--muted-foreground)"
         interval={1.8}
       >
         {items.map((item) => (
