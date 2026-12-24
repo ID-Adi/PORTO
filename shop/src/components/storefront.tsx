@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Bookmark, CloudOff, SearchX } from "lucide-react";
 import { useShop } from "@/context/shop";
 import { catalog, readFilter, writeFilter, type Card, type Category, type Filter } from "@/lib/catalog";
@@ -53,6 +53,27 @@ export function Storefront() {
       .catch(e => { if (active) setResult({ key, rows: [], total: 0, next: null, error: e.message }); });
     return () => { active = false; };
   }, [key, attempt]);
+
+  // Harga atau stok berubah di server. Baris yang sudah dimuat dibaca ulang tanpa mengosongkan layar.
+  const loaded = useRef(0);
+  useEffect(() => { loaded.current = result?.key === key ? result.rows.length : 0; }, [key, result]);
+  useEffect(() => {
+    if (!shop.revision) return;
+    let active = true;
+    void (async () => {
+      const filter = readFilter(new URLSearchParams(key)), rows: Card[] = [];
+      let page = await catalog.products(filter, 0);
+      rows.push(...page.rows);
+      while (page.next !== null && rows.length < loaded.current) {
+        page = await catalog.products(filter, page.next);
+        rows.push(...page.rows.filter(r => !rows.some(p => p.id === r.id)));
+      }
+      if (active) setResult({ key, rows, total: page.total, next: page.next });
+      const list = await catalog.categories();
+      if (active) setCategories(list);
+    })().catch(() => { /* Data di layar tetap dipakai sampai perubahan berikutnya. */ });
+    return () => { active = false; };
+  }, [key, shop.revision]);
 
   async function loadMore() {
     if (!result || result.next === null) return;

@@ -39,7 +39,7 @@ export function Checkout() {
   }, []);
   useEffect(() => {
     if (variant) catalog.validate([{ variantId: variant, quantity, seenPrice: null }]).then(setDirect).catch(e => setError(e.message));
-  }, [variant, quantity]);
+  }, [variant, quantity, shop.revision]);
   const cart = variant ? direct : shop.cart;
   const items = (cart?.rows ?? []).map(row => ({ row, activationEmails: row.requiresEmailActivation
     ? Array.from({ length: row.quantity }, (_, i) => emails[row.variantId]?.[i] ?? email) : [] }));
@@ -56,7 +56,7 @@ export function Checkout() {
       }).catch(e => { if (current) setQuote({ key, error: e.message }); });
     }, 280);
     return () => { current = false; clearTimeout(timer); };
-  }, [key, revision]);
+  }, [key, revision, shop.revision]);
   const bill = key === quote?.key ? quote.bill : null;
   // Quote dihitung ulang sebelum masa berlakunya habis supaya total di layar selalu bisa dibayar.
   const expiry = bill?.expiresAt;

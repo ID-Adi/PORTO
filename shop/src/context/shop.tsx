@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useLiveCatalog } from "@/hooks/use-live-catalog";
 import { useShopSession } from "@/hooks/use-shop-session";
 import { api } from "@/lib/billing";
 import { catalog, parseIds, parseLines, type Cart, type CartRow, type Line, type Wish } from "@/lib/catalog";
@@ -19,7 +20,8 @@ function useStore() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
-  const generation = useRef(0);
+  const generation = useRef(0), seen = useRef(0);
+  const revision = useLiveCatalog();
 
   const refresh = useCallback(async () => {
     if (account === undefined) return;
@@ -52,6 +54,14 @@ function useStore() {
     return () => { clearTimeout(timer); window.removeEventListener("storage", sync); };
   }, [account, refresh]);
 
+  useEffect(() => {
+    // Menunggu perubahan keranjang yang sedang dikirim supaya hasilnya tidak tertimpa data lama.
+    if (busy || seen.current === revision) return;
+    seen.current = revision;
+    const timer = setTimeout(() => void refresh());
+    return () => clearTimeout(timer);
+  }, [busy, refresh, revision]);
+
   const change = useCallback(async (work: () => Promise<void>) => {
     setBusy(true);
     generation.current++;
@@ -74,7 +84,7 @@ function useStore() {
       await guest(lines);
     });
     return {
-      session, cart, wishes, error, busy, open, setOpen, refresh,
+      session, cart, wishes, error, busy, open, setOpen, refresh, revision,
       count: rows.reduce((n, r) => n + r.quantity, 0),
       put,
       async add(variantId: number, quantity: number, seenPrice: string) {
@@ -99,7 +109,7 @@ function useStore() {
         setWishes(next);
       }),
     };
-  }, [account, busy, cart, change, error, guest, open, refresh, session, wishes]);
+  }, [account, busy, cart, change, error, guest, open, refresh, revision, session, wishes]);
 }
 
 const Context = createContext<ReturnType<typeof useStore> | null>(null);

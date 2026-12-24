@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Bookmark, CloudOff, Mail, Minus, Plus, ShoppingBag, Zap } from "lucide-react";
 import { useShop } from "@/context/shop";
-import { money } from "@/lib/billing";
+import { ApiError, money } from "@/lib/billing";
 import { catalog, type Product } from "@/lib/catalog";
 import { Cover } from "../catalog/cover";
 import { gridStyle, ProductCard } from "../catalog/product-card";
@@ -78,12 +78,22 @@ export function ProductView({ slug, initial }: { slug: string; initial: Product 
   const [product, setProduct] = useState(initial);
   const [error, setError] = useState("");
   const [attempt, retry] = useState(0);
+  const { revision } = useShop();
   useEffect(() => {
     if (product) return;
     let active = true;
     catalog.product(slug).then(p => { if (active) setProduct(p); }).catch(e => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [attempt, product, slug]);
+  useEffect(() => {
+    if (!revision) return;
+    let active = true;
+    catalog.product(slug).then(p => { if (active) setProduct(p); }).catch(e => {
+      // Produk yang ditarik dari toko tetap terbaca, tetapi tidak bisa dibeli.
+      if (active && e instanceof ApiError && e.code === "NOT_FOUND") setProduct(p => p && { ...p, available: false, variants: p.variants.map(v => ({ ...v, available: false, maxQuantity: 0 })) });
+    });
+    return () => { active = false; };
+  }, [revision, slug]);
   return <ShopShell>
     <p className="screen-line px-gutter py-3 font-mono text-xs"><Link className="text-muted hover:text-ink" href="/"><ArrowLeft />Katalog</Link></p>
     {product ? <Detail key={product.id} product={product} /> : error ? (
