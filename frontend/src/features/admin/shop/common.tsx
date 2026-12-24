@@ -32,7 +32,7 @@ const messages: Record<string,string> = {
   INVALID_INPUT:"Periksa format dan nilai isian.", UNAUTHORIZED:"Silakan masuk kembali.", FORBIDDEN:"Akun ini tidak punya izin untuk tindakan tersebut.",
   KEY_CONFLICT:"Catatan ini sudah diproses atau dikoreksi. Muat ulang data.", INVALID_STATE:"Status sudah berubah atau transaksi masih diproses.",
   REFUND_LIMIT:"Nominal atau jumlah unit melebihi sisa hak refund.", REFUND_ALLOCATION:"Rincian per item harus sama dengan nominal refund. Selisih hanya boleh dari biaya pelanggan.",
-  FOUR_EYES:"Refund harus disetujui orang lain, bukan pemintanya.", CAPABILITY_UNAVAILABLE:"Gateway tidak mendukung tindakan ini.",
+  FOUR_EYES:"Refund harus disetujui orang lain, bukan pemintanya.", CAPABILITY_UNAVAILABLE:"Tindakan ini tidak didukung untuk transaksi ini.", UNIT_COUNT:"Jumlah isi harus sama dengan jumlah unit.",
   LIMIT:"Periksa batas nominal.", NOT_FOUND:"Data tidak ditemukan.", VERSION_CONFLICT:"Pengaturan sudah diubah orang lain. Muat ulang lalu ulangi.",
   SLUG_USED:"Slug sudah dipakai.", SKU_USED:"SKU sudah dipakai.", ARCHIVED:"Data sudah diarsipkan.", CATEGORY_USED:"Kategori masih dipakai produk.",
   NOT_SELLABLE:"Belum ada varian yang bisa dijual. Periksa stok, kurs dan batas laba.", TARGET_IMPOSSIBLE:"Target margin tidak mungkin dicapai dengan biaya ini.",

@@ -63,7 +63,7 @@ const states: Record<string,string> = {
   CREATED: "Menyiapkan invoice", PENDING: "Menunggu pembayaran", PAID: "Lunas", EXPIRED: "Kedaluwarsa",
   FAILED: "Gagal", CANCELLED: "Dibatalkan", PARTIALLY_REFUNDED: "Refund sebagian", REFUNDED: "Dana dikembalikan",
   WAITING_PAYMENT: "Menunggu pembayaran", PROCESSING: "Diproses", COMPLETED: "Selesai", PARTIALLY_COMPLETED: "Sebagian selesai",
-  MANUAL_REVIEW: "Ditinjau oleh PAWA", REVIEW: "Ditinjau oleh PAWA", APPROVED: "Disetujui", REQUESTED: "Diajukan", REJECTED: "Ditolak", POLLING: "Menunggu aktivasi",
+  MANUAL_REVIEW: "Diproses tim PAWA", REVIEW: "Diproses tim PAWA", APPROVED: "Disetujui", REQUESTED: "Diajukan", REJECTED: "Ditolak", POLLING: "Menunggu aktivasi",
   WAITING: "Menunggu", READY: "Dalam antrean", CLAIMED: "Diproses", DELIVERED: "Terkirim",
 };
 export const label = (status: string) => states[status] ?? status;

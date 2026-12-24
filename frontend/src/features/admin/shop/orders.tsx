@@ -65,6 +65,29 @@ function Resolve({l}:{l:Line}) {
   </form>;
 }
 
+/** Pesanan asli. Admin membeli sendiri di supplier, lalu mengisi hasilnya per unit. */
+function Fulfill({l}:{l:Line}) {
+  const [closing,close] = useState(false);
+  const save = useSave(undefined,closing?"Pengiriman dihentikan":"Produk terkirim ke pembeli");
+  return <form className="mt-3 grid gap-3 rounded-lg bg-(--muted) p-3" onSubmit={e=>{
+    e.preventDefault();
+    const data = values(e.currentTarget);
+    save.mutate({path:"order-items/"+l.id+"/resolve",body:closing?{action:"CLOSE",reason:data.reason}
+      :{action:"DELIVER",keys:Array.from({length:l.qty},(_,i)=>data["unit-"+i]),cost:data.cost,...(data.external && {externalOrderId:data.external})}});
+  }}>
+    {closing?<><p>Produk tidak akan dikirim. Kembalikan dana pembeli sendiri lewat transfer.</p>
+      <Field label="Alasan"><input name="reason" className={input} required minLength={5} maxLength={300}/></Field></>
+    :<><p className="wrap-anywhere">Beli {l.qty} unit di {l.provider} dengan ID produk <b className="font-mono">{l.product}</b>, lalu isi hasilnya di sini.</p>
+      {Array.from({length:l.qty},(_,i)=><Field key={i} label={l.qty>1?"Isi unit "+(i+1):"Isi produk"} hint={l.activationEmails[i]?"Aktivasi untuk "+l.activationEmails[i]+". Tulis konfirmasi undangannya.":"Kode, akun atau tautan. Pembeli melihatnya persis seperti ini."}>
+        <textarea name={"unit-"+i} className={input+" h-auto min-h-20 py-2 font-mono text-xs"} required maxLength={8000} autoComplete="off" spellCheck={false}/></Field>)}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label={"Total dibayar ke supplier ("+l.currency+")"} hint={"Harga saat dipesan "+compact(l.unitCost)+" per unit"}><input name="cost" className={input} inputMode="decimal" pattern="[0-9]+([.][0-9]+)?" required/></Field>
+        <Field label="ID order supplier" hint="Boleh kosong"><input name="external" className={input} maxLength={200}/></Field></div></>}
+    <Submit save={save}>{closing?"Hentikan pengiriman":"Kirim ke pembeli"}</Submit>
+    <button type="button" className={link} onClick={()=>close(!closing)}>{closing?"Kembali ke pengiriman":"Tidak bisa dikirim"}</button>
+  </form>;
+}
+
 function Reveal({id,unit}:{id:number;unit:number}) {
   const [asking,ask] = useState(false);
   const [secret,show] = useState<Record<string,unknown>|null>(null);
@@ -93,8 +116,8 @@ export function OrderDetail({id,close}:{id:number;close:()=>void}) {
           <p className={muted+" wrap-anywhere"}>Order supplier {l.reference ?? "belum ada"}{l.purchaseStartedAt && <> · Dibeli {when(l.purchaseStartedAt,true)}</>} · {l.attempts} percobaan</p>
           {l.units.length>0 && <ul className="mt-2 grid gap-1">{l.units.map(u=><li key={u.id} className="flex flex-wrap items-center gap-2"><span>Unit {u.unit}</span><Badge status={u.status}/>{u.deliveredAt && <span className={muted}>{when(u.deliveredAt,true)}</span>}
             {can("shop.delivery.reveal") && u.status==="DELIVERED" && <Reveal id={u.id} unit={u.unit}/>}</li>)}</ul>}
-          {l.reason && <p className="mt-2 text-amber-900">Kode galat supplier: {l.reason}</p>}
-          {l.status==="REVIEW" && <Resolve l={l}/>}
+          {l.reason && l.reason!=="MANUAL_FULFILLMENT" && <p className="mt-2 text-amber-900">Kode galat supplier: {l.reason}</p>}
+          {d.order.origin==="LIVE" ? d.order.status==="MANUAL_REVIEW" && ["REVIEW","WAITING"].includes(l.status) && <Fulfill l={l}/> : l.status==="REVIEW" && <Resolve l={l}/>}
         </div>; })}
         <div><Row label="Subtotal" value={currency(d.order.subtotal)}/><Row label="Diskon" value={currency(d.order.discount)}/><Row label="Biaya pelanggan" value={currency(d.order.customerFee)}/>
           <Row label="Tagihan" value={currency(d.order.total)} bold/><Row label="Biaya merchant" value={currency(d.order.merchantFee)}/></div>

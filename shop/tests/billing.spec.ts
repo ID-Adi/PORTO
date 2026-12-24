@@ -11,5 +11,5 @@ test("countdown uses server time, survives reload, never becomes negative", () =
 test("amounts stay exact and paid orders can still be in manual review", () => {
   expect(money("999999999999999999")).toBe("Rp999.999.999.999.999.999");
   expect(label("PAID")).toBe("Lunas");
-  expect(label("MANUAL_REVIEW")).toBe("Ditinjau oleh PAWA");
+  expect(label("MANUAL_REVIEW")).toBe("Diproses tim PAWA");
 });

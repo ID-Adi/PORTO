@@ -173,7 +173,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
       <h2 className="mt-3 mb-4 text-2xl">{paid && mode === "success" ? "Pembayaran berhasil" : label(data.status)}</h2>
       <Row name="Pembayaran">{label(data.paymentStatus)}</Row>
       <Row name="Pesanan">{label(data.status)}</Row>
-      {data.status === "MANUAL_REVIEW" && <p className="my-3 border-l-2 border-accent bg-subtle p-3">Tim PAWA sedang meninjau transaksi ini. Jangan bayar ulang.</p>}
+      {data.status === "MANUAL_REVIEW" && <p className="my-3 border-l-2 border-accent bg-subtle p-3">Pembayaran sudah diterima. Tim PAWA sedang menyiapkan pesananmu. Jangan bayar ulang.</p>}
       {data.lines.map((item, index) => <div key={index} className="mt-4 border-t border-line pt-4">
         <h3 className="font-semibold">{item.name}</h3>
         <p className="text-muted">{item.variant} × {item.quantity} · {label(item.status)}</p>
