@@ -10,7 +10,7 @@ const schema = z.object({
   SHOP_ALLOW_SUPPLIER_READ: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
   SHOP_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(10080).default(60),
   SHOP_MOCK_WEBHOOK_SECRET: z.string().optional(), SHOP_ENCRYPTION_KEY: z.string().optional(),
-  PRODSELLER_API_KEY: z.string().optional(),
+  PRODSELLER_API_KEY: z.string().optional(), SHOPBOT_CONNECTION_CODE: z.string().optional(),
   DOKU_SANDBOX_CLIENT_ID: z.string().optional(), DOKU_SANDBOX_SECRET_KEY: z.string().optional(),
   SHOP_STOREFRONT_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3001"),
 });

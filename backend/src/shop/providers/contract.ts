@@ -48,6 +48,10 @@ export interface DigitalProductProvider {
   getOrders(query?: z.input<typeof pageDto>): Promise<z.infer<typeof orderPageDto>>;
   getOrderStatus(id: string): Promise<SupplierOrder>;
 }
+/** Bagian baca yang dipakai katalog, stok dan saldo. */
+export interface SupplierReader extends Pick<DigitalProductProvider, "getProducts" | "getProductById"> {
+  getBalance(): Promise<{ balance: string }>;
+}
 export function purchaseBody(input: Purchase) {
   const { productId, quantity, emails } = purchaseDto.parse(input);
   return { productId, quantity, ...(emails.length === 1 ? { email: emails[0] } : emails.length ? { emails } : {}) };

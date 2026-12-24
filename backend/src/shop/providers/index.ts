@@ -1,29 +1,47 @@
 import type { ShopDb } from "../database.js";
 import { requestBudget } from "./budget.js";
-import { ProviderError, type DigitalProductProvider } from "./contract.js";
+import { ProviderError, type DigitalProductProvider, type SupplierReader } from "./contract.js";
 import { demoProvider } from "./demo.js";
 import { shopConfig } from "../config.js";
-import { Circuit, ProdSellerProvider } from "./prodseller.js";
+import { Circuit, type Options } from "./http.js";
+import { ProdSellerProvider, prodUrl } from "./prodseller.js";
+import { ShopBotReader, shopBotOrigin } from "./shopbot.js";
 
-const circuit = new Circuit();
-export const supplierCircuitOpen = () => circuit.open;
+// The live credentials can only be used against each supplier's pinned origin.
+// This composition root exposes reads only. Fulfillment uses a separate mock-only registry.
+type Live = {
+  name: string; baseUrl: string; credential: string; circuit: Circuit;
+  // true bila jumlah stok hanya ada di endpoint detail, sehingga daftar saja tidak cukup.
+  detailStock: boolean;
+  open(secret: string, db: ShopDb, transport: typeof fetch, options: Options): SupplierReader;
+};
+export const liveCodes = ["prodseller", "shopbot"] as const;
+export type LiveCode = (typeof liveCodes)[number];
+export const liveSuppliers: Record<LiveCode, Live> = {
+  prodseller: { name: "ProdSeller", baseUrl: prodUrl, credential: "PRODSELLER_API_KEY", circuit: new Circuit(), detailStock: true,
+    open: (secret, db, transport, options) => new ProdSellerProvider(secret, requestBudget(db), transport, options) },
+  // Batas resmi 30 per menit. Sisa 5 untuk pemakaian kunci yang sama di luar toko.
+  shopbot: { name: "Shop Bot", baseUrl: shopBotOrigin, credential: "SHOPBOT_CONNECTION_CODE", circuit: new Circuit(), detailStock: false,
+    open: (secret, db, transport, options) => new ShopBotReader(secret, requestBudget(db, "shopbot-v1", 25, 60_000), transport, options) },
+};
+export const isLive = (code: string): code is LiveCode => (liveCodes as readonly string[]).includes(code);
+export const supplierConfigured = (code: string) => code === "demo" || (isLive(code) && Boolean(process.env[liveSuppliers[code].credential]?.trim()));
+export const supplierCircuitOpen = (code?: string) => liveCodes.some(c => (code === undefined || c === code) && liveSuppliers[c].circuit.open);
 
 export function demoEnabled() {
   return shopConfig().demo;
 }
 
-// The live credential can only be used against the pinned ProdSeller origin.
-// This composition root exposes reads only. Fulfillment uses a separate mock-only registry.
 export function catalogClient(db: ShopDb, code: string): Pick<DigitalProductProvider, "getProducts"> {
   if (code === "demo" && demoEnabled()) return demoProvider;
-  if (code !== "prodseller") throw new ProviderError("DISABLED");
-  const reader = prodSellerReader(db);
-  return { getProducts: reader.getProducts };
+  return supplierReader(db, code);
 }
 
-export function prodSellerReader(db: ShopDb, transport: typeof fetch = fetch) {
-  if (!shopConfig().env.SHOP_ALLOW_SUPPLIER_READ) throw new ProviderError("DISABLED");
-  const provider = new ProdSellerProvider(process.env.PRODSELLER_API_KEY?.trim() ?? "", requestBudget(db), transport,
-    transport === fetch ? { retries: 2, circuit } : {});
-  return { getProducts: () => provider.getProducts(), getProductById: (id: string) => provider.getProductById(id), getBalance: () => provider.getBalance() };
+export function supplierReader(db: ShopDb, code: string, transport: typeof fetch = fetch): SupplierReader {
+  if (!isLive(code) || !shopConfig().env.SHOP_ALLOW_SUPPLIER_READ) throw new ProviderError("DISABLED");
+  const { credential, circuit, open } = liveSuppliers[code];
+  const secret = process.env[credential]?.trim();
+  if (!secret) throw new ProviderError("DISABLED");
+  const reader = open(secret, db, transport, transport === fetch ? { retries: 2, circuit } : {});
+  return { getProducts: () => reader.getProducts(), getProductById: id => reader.getProductById(id), getBalance: () => reader.getBalance() };
 }

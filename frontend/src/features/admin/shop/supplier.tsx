@@ -32,8 +32,8 @@ function Card({p}:{p:Item}) {
   const ready = p.configured && p.active, busy = balance.isPending || sync.isPending || toggle.isPending;
   const failed = p.logs[0]?.status==="FAILED";
   return <section className={box+" grid gap-4"}><header className="flex flex-wrap items-start justify-between gap-3"><div><h2 className={heading}>{p.name}</h2><p className={muted}>{p.active?"Aktif":"Nonaktif"} · {p.configured?"Terkonfigurasi":"Kunci belum ada di backend"} · Koneksi terakhir {p.lastConnectedAt?when(p.lastConnectedAt,true):"belum pernah"}</p></div>
-    {p.code==="prodseller" && <Button variant="outline" disabled={busy || (!p.active && !p.configured)} onClick={()=>toggle.mutate({path:"prodseller/configure",body:{active:!p.active}})}>{p.active?"Nonaktifkan":"Aktifkan akses baca"}</Button>}</header>
-    {!ready && <p className="rounded-lg bg-(--muted) p-3">{p.configured?"Aktifkan akses untuk memeriksa koneksi.":"Atur PRODSELLER_API_KEY di backend, lalu mulai ulang backend."}</p>}
+    {p.credential && <Button variant="outline" disabled={busy || (!p.active && !p.configured)} onClick={()=>toggle.mutate({path:`suppliers/${p.code}/configure`,body:{active:!p.active}})}>{p.active?"Nonaktifkan":"Aktifkan akses baca"}</Button>}</header>
+    {!ready && <p className="rounded-lg bg-(--muted) p-3">{p.configured?"Aktifkan akses untuk memeriksa koneksi.":`Atur ${p.credential} di backend, lalu mulai ulang backend.`}</p>}
     {p.circuitOpen && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">Permintaan dihentikan sementara setelah galat beruntun. Akan dicoba lagi otomatis.</p>}
     {p.lastError && <p role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">Galat terakhir: {explain(p.lastError)}. Angka di bawah berasal dari pembacaan berhasil sebelumnya.</p>}
     <div className="grid gap-4 md:grid-cols-2"><div><h3 className="font-medium">Saldo aktual</h3><div className="mt-1 text-2xl font-semibold tabular-nums">{p.balance?compact(p.balance.actual)+" USDT":"Belum diketahui"}</div>
@@ -48,18 +48,16 @@ function Card({p}:{p:Item}) {
       <td><Badge status={l.status}/>{l.error && <p className={muted}>{explain(l.error)}</p>}</td><td>{l.total}</td><td>{l.created}</td><td>{l.priceChanges}</td><td>{l.missing}</td><td>{l.durationMs===null?"—":l.durationMs+" ms"}</td></tr>)}</Table></div></details>
     {history && <History p={p} close={()=>show(false)}/>}</section>;
 }
-/** Baris ProdSeller baru dibuat oleh aktivasi pertama, jadi tombolnya harus ada sebelum kartunya. */
-function Activate() {
-  const {data,error} = useAdmin<{configured:boolean}>("prodseller");
-  const save = useSave(undefined,"ProdSeller aktif");
-  if (!data) return <State error={error}/>;
-  return <section className={box+" flex flex-wrap items-center justify-between gap-3"}><div><h2 className={heading}>ProdSeller</h2><p className={muted}>{data.configured?"Kunci tersedia. Aktifkan akses untuk membaca saldo dan katalog.":"Atur PRODSELLER_API_KEY di backend, lalu mulai ulang backend."}</p></div>
-    <Button disabled={!data.configured || save.isPending} onClick={()=>save.mutate({path:"prodseller/configure",body:{active:true}})}>Aktifkan akses baca</Button></section>;
+/** Baris supplier baru dibuat oleh aktivasi pertama, jadi tombolnya harus ada sebelum kartunya. */
+function Activate({s}:{s:ShopAdminData["suppliers"]["available"][number]}) {
+  const save = useSave(undefined,s.name+" aktif");
+  return <section className={box+" flex flex-wrap items-center justify-between gap-3"}><div><h2 className={heading}>{s.name}</h2><p className={muted}>{s.configured?"Kunci tersedia. Aktifkan akses untuk membaca saldo dan katalog.":`Atur ${s.credential} di backend, lalu mulai ulang backend.`}</p></div>
+    <Button disabled={!s.configured || save.isPending} onClick={()=>save.mutate({path:`suppliers/${s.code}/configure`,body:{active:true}})}>Aktifkan akses baca</Button></section>;
 }
 function Overview() {
   const {data,error} = useAdmin<ShopAdminData["suppliers"]>("suppliers");
   if (!data) return <State error={error}/>;
-  return <div className="grid gap-4"><p className={muted}>Pembelian nyata ke ProdSeller tetap mati. Halaman ini hanya membaca saldo dan katalog.</p>{data.suppliers.map(p=><Card key={p.id} p={p}/>)}{!data.suppliers.some(p=>p.code==="prodseller") && <Activate/>}</div>;
+  return <div className="grid gap-4"><p className={muted}>Pembelian nyata ke supplier tetap mati. Halaman ini hanya membaca saldo dan katalog.</p>{data.suppliers.map(p=><Card key={p.id} p={p}/>)}{data.available.map(s=><Activate key={s.code} s={s}/>)}</div>;
 }
 
 function SupplyDetail({id,close}:{id:number;close:()=>void}) {

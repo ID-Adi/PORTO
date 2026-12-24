@@ -13,7 +13,7 @@ import { createRecurring, listRecurring, recurringDto, toggleRecurring } from ".
 import { finance, journalPage, journalQuery, reportDto } from "../admin/report.js";
 import { changeSettlement, createSettlement, listSettlements, receiptDto, receiveSettlement, settlementDetail, settlementDto, settlementStateDto, unsettled } from "../admin/settlement.js";
 import { changeVariant, detail, inventory, orderList, priceDto, queryDto, rateDto, saveRate } from "../admin/store.js";
-import { balanceDecision, balanceHistory, checkBalance, configureProdSeller, resolveBalance, supplierCodes, supplierOverview, supplierSnapshot, syncSupplier } from "../admin/supplier.js";
+import { balanceDecision, balanceHistory, checkBalance, configureSupplier, liveSupplierCodes, resolveBalance, supplierCodes, supplierOverview, supplierSnapshot, syncSupplier } from "../admin/supplier.js";
 import { ProviderError } from "../providers/contract.js";
 import { shopOrigins } from "../../auth/create-auth.js";
 import { financialAudit, gateways, methods, orders, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
@@ -317,13 +317,16 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   });
   app.get("/admin/shop/prodseller", need("shop.supplier.sync"), async c => {
     const { q, offset } = queryDto.parse(c.req.query());
-    return c.json(await supplierSnapshot(db, q, offset));
+    return c.json(await supplierSnapshot(db, "prodseller", q, offset));
   });
-  app.post("/admin/shop/prodseller/configure", need("shop.supplier.sync"), async c => {
+  const configure = async (c: Context<{ Variables: { actor: Actor } }>, code: z.infer<typeof liveSupplierCodes>) => {
     const { active } = await body(c, z.strictObject({ active: z.boolean() }));
-    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "SUPPLIER_TOGGLE", entity: "supplier:prodseller", details: { active } });
-    return c.json(await configureProdSeller(db, active));
-  });
+    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "SUPPLIER_TOGGLE", entity: "supplier:" + code, details: { active } });
+    return c.json(await configureSupplier(db, code, active));
+  };
+  app.post("/admin/shop/suppliers/:code/configure", need("shop.supplier.sync"), c => configure(c, liveSupplierCodes.parse(c.req.param("code"))));
+  // Alamat lama, dipakai panel admin yang belum dibangun ulang.
+  app.post("/admin/shop/prodseller/configure", need("shop.supplier.sync"), c => configure(c, "prodseller"));
 
   // Pembayaran dan refund
   const search = paging.extend({ q: z.string().trim().max(120).default(""), status: z.enum(["CREATED","PENDING","CANCELLED","PARTIALLY_REFUNDED","PAID","FAILED","EXPIRED","REFUNDED"]).optional(),

@@ -11,7 +11,7 @@ import { purchaseForOwner } from "../../shop/fulfillment.js";
 import { orderMargin } from "../../shop/margin.js";
 import { decimal } from "../../shop/pricing.js";
 import { catalogClient, demoEnabled } from "../../shop/providers/index.js";
-import { configureProdSeller } from "../../shop/admin/supplier.js";
+import { configureSupplier, supplierCodes } from "../../shop/admin/supplier.js";
 import { synchronize } from "../../shop/sync.js";
 import { requirePermission, type Permission } from "../../shop/permissions.js";
 import { authenticatedProcedure, protectedProcedure as adminProcedure, publicProcedure, router } from "../init.js";
@@ -32,8 +32,8 @@ async function safe<T>(fn: () => Promise<T>) {
 
 const page = z.object({ after: z.int().nonnegative().default(0), limit: z.int().min(1).max(100).default(25) });
 export const shopRouter = router({
-  configureProdSeller: allow("shop.supplier.sync").input(z.boolean()).mutation(({ input }) => safe(() => configureProdSeller(db, input))),
-  sync: allow("shop.supplier.sync").input(z.enum(["prodseller", "demo"])).mutation(({ input }) =>
+  configureProdSeller: allow("shop.supplier.sync").input(z.boolean()).mutation(({ input }) => safe(() => configureSupplier(db, "prodseller", input))),
+  sync: allow("shop.supplier.sync").input(supplierCodes).mutation(({ input }) =>
     safe(() => synchronize(db, input, catalogClient(db, input)))),
   supplies: allow("shop.product.manage").input(page).query(({ input }) => safe(async () =>
     db.select().from(providerProducts).where(gt(providerProducts.id, input.after))

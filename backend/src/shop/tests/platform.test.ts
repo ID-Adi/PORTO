@@ -17,7 +17,7 @@ import { localDay, record } from "../admin/finance.js";
 import { createRecurring, occurrence, postRecurring } from "../admin/recurring.js";
 import { bucketOf, finance } from "../admin/report.js";
 import { changeSettlement, createSettlement, receiveSettlement } from "../admin/settlement.js";
-import { checkBalance, configureProdSeller, resolveBalance, scheduledSync } from "../admin/supplier.js";
+import { checkBalance, configureSupplier, resolveBalance, scheduledSync } from "../admin/supplier.js";
 import { createInvoice, createQuote } from "../billing/checkout.js";
 import { decideRefund, recheckRefund, refundNext, requestRefund } from "../billing/refunds.js";
 import { billingRoutes } from "../billing/routes.js";
@@ -32,7 +32,9 @@ import { saveStaff } from "../permissions.js";
 import { allocate, price } from "../pricing.js";
 import { ProviderError, type DigitalProductProvider } from "../providers/contract.js";
 import { demoProvider } from "../providers/demo.js";
-import { Circuit, ProdSellerProvider } from "../providers/prodseller.js";
+import { Circuit } from "../providers/http.js";
+import { supplierReader } from "../providers/index.js";
+import { ProdSellerProvider } from "../providers/prodseller.js";
 import { fetchRate, refreshRate } from "../rates.js";
 import { seedShop } from "../seed.js";
 import { readSettings, saveSettings } from "../settings.js";
@@ -260,11 +262,11 @@ test("live price and stock: polling, detail quantities, checkout verification an
     if (status !== 200) return new Response("", { status });
     return Response.json(url.endsWith("/products") ? { products: [{ ...item("live-1"), inStock }, { ...item("live-2"), inStock }] } : { ...item(url.split("/").at(-1)!), stock });
   }) as unknown as typeof fetch;
-  await configureProdSeller(db, true);
+  await configureSupplier(db, "prodseller", true);
   const lapse = () => db.update(providers).set({ nextSyncAt: null }).where(eq(providers.code, "prodseller"));
   const supply = async () => (await db.select().from(providerProducts).where(eq(providerProducts.externalProductId, "live-1")))[0];
-  assert.equal(await pollSupplier(db, 1, transport), true);
-  assert.equal(await pollSupplier(db, 1, transport), false);
+  assert.equal(await pollSupplier(db, "prodseller", 1, transport), true);
+  assert.equal(await pollSupplier(db, "prodseller", 1, transport), false);
   assert.deepEqual(calls, ["/products", "/products/live-1", "/products/live-2"]);
 
   const v = await variantOf("mono"), first = await supply();
@@ -279,7 +281,7 @@ test("live price and stock: polling, detail quantities, checkout verification an
   calls.length = 0;
   stock = 9;
   await lapse();
-  await pollSupplier(db, 1, transport);
+  await pollSupplier(db, "prodseller", 1, transport);
   assert.deepEqual(calls, ["/products", "/products/live-1", "/products/live-2"]);
   assert.equal((await supply()).stock, 9);
   assert.equal((await publicProduct(db, "mono")).stock, 9);
@@ -290,7 +292,7 @@ test("live price and stock: polling, detail quantities, checkout verification an
 
   // Kenaikan harga wajar tercatat dan diikuti. Stok nol langsung menutup penjualan.
   price = 5.5; stock = 0;
-  await refreshSupply(db, first, transport);
+  await refreshSupply(db, first, supplierReader(db, "prodseller", transport));
   assert.deepEqual([(await supply()).price, (await supply()).inStock], ["5.5000000000", false]);
   assert.equal((await db.select().from(productProviders).where(eq(productProviders.id, link.id)))[0].approvedCost, "5.5000000000");
   await assert.rejects(offer(db, v.id, 1), /UNAVAILABLE/);
@@ -314,7 +316,7 @@ test("live price and stock: polling, detail quantities, checkout verification an
   await verifyLive(db, [v.id], transport);
   assert.equal((await supply()).stock, 3);
   status = 404;
-  await refreshSupply(db, first, transport);
+  await refreshSupply(db, first, supplierReader(db, "prodseller", transport));
   assert.equal((await supply()).inStock, false);
   t.mock.timers.reset();
 

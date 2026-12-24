@@ -8,20 +8,21 @@ import { accounts, balanceOf, postEntry } from "../journal.js";
 import { toIdr } from "../pricing.js";
 import { ProviderError } from "../providers/contract.js";
 import { demoProvider } from "../providers/demo.js";
-import { demoEnabled, prodSellerReader, supplierCircuitOpen } from "../providers/index.js";
-import { prodUrl } from "../providers/prodseller.js";
+import { demoEnabled, isLive, liveCodes, liveSuppliers, supplierCircuitOpen, supplierConfigured, supplierReader, type LiveCode } from "../providers/index.js";
 import { readSettings } from "../settings.js";
 import { synchronize } from "../sync.js";
 
 const D = Decimal.clone({ precision: 60, rounding: Decimal.ROUND_HALF_UP });
-const code = "prodseller";
-export const supplierCodes = z.enum(["prodseller", "demo"]);
+export const liveSupplierCodes = z.enum(liveCodes);
+export const supplierCodes = z.enum([...liveCodes, "demo"]);
 const byCode = (value: string) => and(eq(providers.code, value), isNull(providers.deletedAt));
 
-export async function configureProdSeller(db: ShopDb, active: boolean) {
+/** Shop Bot memakai USD. Toko mencatatnya sebagai USDT 1:1 karena saldo supplier diisi dengan USDT dan buku hanya mengenal USDT. */
+export async function configureSupplier(db: ShopDb, code: LiveCode, active: boolean) {
+  const { name, baseUrl, credential } = liveSuppliers[code];
   const [updated] = await db.insert(providers).values({
-    name: "ProdSeller", code, currency: "USDT", baseUrl: prodUrl,
-    credentialReference: "PRODSELLER_API_KEY", isActive: active,
+    name, code, currency: "USDT", baseUrl,
+    credentialReference: credential, isActive: active,
   }).onConflictDoUpdate({ target: providers.code, set: { isActive: active },
     setWhere: isNull(providers.deletedAt) }).returning({ active: providers.isActive });
   if (!updated) throw new ProviderError("DISABLED");
@@ -29,7 +30,7 @@ export async function configureProdSeller(db: ShopDb, active: boolean) {
 }
 
 // Dashboard refreshes read only our local snapshot, never the remote API.
-export async function supplierSnapshot(db: ShopDb, q: string, offset: number) {
+export async function supplierSnapshot(db: ShopDb, code: LiveCode, q: string, offset: number) {
   const [supplier] = await db.select({ id: providers.id, active: providers.isActive, sync: providers.lastSyncAt })
     .from(providers).where(byCode(code));
   const word = "%" + q.replace(/[\\%_]/g, "\\$&") + "%";
@@ -39,7 +40,7 @@ export async function supplierSnapshot(db: ShopDb, q: string, offset: number) {
   const rows = await db.select({ id: products.externalProductId, name: products.name, price: products.price,
     inStock: products.inStock, stock: products.stock, activation: products.requiresEmailActivation })
     .from(products).where(filter).orderBy(asc(products.name), asc(products.id)).limit(15).offset(offset);
-  return { configured: Boolean(process.env.PRODSELLER_API_KEY?.trim()), active: supplier?.active ?? false,
+  return { configured: supplierConfigured(code), active: supplier?.active ?? false,
     sync: supplier?.sync?.toISOString() ?? null, total, rows };
 }
 
@@ -59,8 +60,8 @@ export async function supplierOverview(db: ShopDb) {
     const success = logs.find(l => l.status === "SUCCESS");
     const book = await balanceOf(db, accounts.supplier, { providerId: p.id, origin });
     const connected = [success?.finishedAt, read?.checkedAt].filter(d => d != null).sort((a, b) => b.getTime() - a.getTime())[0] ?? null;
-    result.push({ id: p.id, code: p.code, name: p.name, currency: p.currency, active: p.isActive, configured: p.code === "demo" || Boolean(process.env.PRODSELLER_API_KEY?.trim()),
-      circuitOpen: p.code === code && supplierCircuitOpen(), lastConnectedAt: connected, lastSyncAt: p.lastSyncAt, ...stats,
+    result.push({ id: p.id, code: p.code, name: p.name, currency: p.currency, active: p.isActive, configured: supplierConfigured(p.code), credential: isLive(p.code) ? liveSuppliers[p.code].credential : null,
+      circuitOpen: supplierCircuitOpen(p.code), lastConnectedAt: connected, lastSyncAt: p.lastSyncAt, ...stats,
       balance: read ? { actual: read.actual!, checkedAt: read.checkedAt, difference: read.difference, pending: read.pendingUsdt, resolution: read.resolution, id: read.id,
         idr: fx ? toIdr(read.actual!, fx.rate) : null } : null,
       book: { usdt: new D(book.usdt).toFixed(), idr: book.idr.toString() }, rate: fx?.rate ?? null,
@@ -69,14 +70,17 @@ export async function supplierOverview(db: ShopDb) {
       logs: logs.map(l => ({ id: l.id, status: l.status, trigger: l.trigger, total: l.totalProducts, created: l.createdProducts, updated: l.updatedProducts, priceChanges: l.priceChanges,
         missing: l.missingProducts, durationMs: l.durationMs, error: l.errorMessage, startedAt: l.startedAt, finishedAt: l.finishedAt })) });
   }
-  return { suppliers: result, demo: demoEnabled() };
+  // Baris supplier baru dibuat saat aktivasi pertama. Supplier yang diarsipkan tidak ditawarkan lagi.
+  const known = new Set((await db.select({ code: providers.code }).from(providers)).map(p => p.code));
+  const available = liveCodes.filter(c => !known.has(c)).map(c => ({ code: c, name: liveSuppliers[c].name, credential: liveSuppliers[c].credential, configured: supplierConfigured(c) }));
+  return { suppliers: result, available, demo: demoEnabled() };
 }
 
 /** Menyimpan pembacaan API berdampingan dengan saldo buku. Tidak pernah mengubah jurnal. */
 export async function checkBalance(db: ShopDb, supplier: string, transport: typeof fetch = fetch) {
   const [provider] = await db.select().from(providers).where(byCode(supplier));
   if (!provider?.isActive || (supplier === "demo" && !demoEnabled())) throw new ProviderError("DISABLED");
-  const api = supplier === "demo" ? demoProvider : prodSellerReader(db, transport);
+  const api = supplier === "demo" ? demoProvider : supplierReader(db, supplier, transport);
   const origin = shopConfig().origin;
   const read = async (tx: ShopDb) => {
     const [pending] = await tx.select({ value: sql<string>`coalesce(sum(${providerOrders.unitCost} * ${providerOrders.quantity}), 0)::text` }).from(providerOrders)
@@ -150,7 +154,7 @@ export async function syncSupplier(db: ShopDb, supplier: string, options: Parame
   }
   const [provider] = await db.select({ active: providers.isActive }).from(providers).where(byCode(supplier));
   if (!provider?.active) throw new ProviderError("DISABLED");
-  return synchronize(db, supplier, prodSellerReader(db, transport), options);
+  return synchronize(db, supplier, supplierReader(db, supplier, transport), options);
 }
 
 /** Lease per supplier lewat row lock dan log terakhir. Dua scheduler tidak menjalankan jadwal yang sama. */
