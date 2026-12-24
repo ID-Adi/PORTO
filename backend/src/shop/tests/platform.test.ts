@@ -205,6 +205,19 @@ test("P2-002/004/005 catalog filters, product states and safe category archive",
   await goods.changeProductState(db, admin.id, product.id, "PUBLISH");
   assert.equal(await state(), "PUBLISHED");
   assert.equal((await publicProduct(db, "produk-uji")).variants[0].id, variant.id);
+  const stock = async () => (await goods.productList(db, { q: "Produk uji" })).rows[0].stock;
+  const refill = (value: number | null, inStock = true) => db.update(providerProducts).set({ stock: value, inStock }).where(eq(providerProducts.id, supply.id));
+  await refill(7);
+  assert.equal(await stock(), 7);
+  // Varian kedua dari sumber yang sama tidak menggandakan stok.
+  await goods.createVariant(db, admin.id, product.id, { name: "V2", sku: "UJI-2", providerProductId: supply.id, rule: { pricingType: "FIXED", markupValue: "0", sellingPrice: "100000" } });
+  assert.equal(await stock(), 7);
+  assert.equal((await publicProduct(db, "produk-uji")).stock, 7);
+  await refill(null);
+  assert.equal(await stock(), null);
+  await refill(5, false);
+  assert.equal(await stock(), 0);
+  await refill(supply.stock, supply.inStock);
   await assert.rejects(goods.archiveCategory(db, admin.id, category.id), /CATEGORY_USED/);
   await goods.saveCategory(db, admin.id, category.id, { isActive: false });
   await assert.rejects(publicProduct(db, "produk-uji"), /NOT_FOUND/);

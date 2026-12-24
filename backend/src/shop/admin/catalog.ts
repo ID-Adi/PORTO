@@ -135,8 +135,13 @@ export async function importProducts(db: ShopDb, actor: string, input: z.input<t
 }
 
 export const states = ["DRAFT", "PUBLISHED", "INACTIVE", "OUT_OF_STOCK", "ARCHIVED"] as const;
-const stocked = sql<boolean>`exists (select 1 from shop_product_variants v join shop_product_providers l on l.product_variant_id = v.id and l.is_active and l.deleted_at is null
-  join shop_provider_products s on s.id = l.provider_product_id and s.is_active and s.in_stock and (s.stock is null or s.stock > 0) and s.deleted_at is null where v.product_id = shop_products.id and v.is_active and v.deleted_at is null)`;
+const available = sql`from shop_product_variants v join shop_product_providers l on l.product_variant_id = v.id and l.is_active and l.deleted_at is null
+  join shop_provider_products s on s.id = l.provider_product_id and s.is_active and s.in_stock and (s.stock is null or s.stock > 0) and s.deleted_at is null
+  join shop_providers p on p.id = s.provider_id where v.product_id = shop_products.id and v.is_active and v.deleted_at is null`;
+const stocked = sql<boolean>`exists (select 1 ${available})`;
+/** Aturannya sama dengan toko: satu sumber per varian, dan sumber yang dipakai beberapa varian dihitung sekali. null berarti supplier tidak menyebut jumlahnya. */
+const stockSql = sql<number | null>`(select case when count(*) = 0 then 0 when bool_or(u.stock is null) then null else sum(u.stock)::int end from (select distinct t.id, t.stock
+  from (select distinct on (v.id) s.id, s.stock ${available} order by v.id, l.priority, p.priority, l.id) t) u)`;
 const stateSql = sql<typeof states[number]>`case when ${shopProducts.deletedAt} is not null then 'ARCHIVED' when not ${shopProducts.isActive} then case when ${shopProducts.publishedAt} is null then 'DRAFT' else 'INACTIVE' end
   when ${stocked} then 'PUBLISHED' else 'OUT_OF_STOCK' end`;
 export const productQuery = z.object({ q: z.string().trim().max(120).default(""), category: z.coerce.number().int().positive().optional(), state: z.enum(states).optional(),
@@ -144,7 +149,7 @@ export const productQuery = z.object({ q: z.string().trim().max(120).default("")
 export async function productList(db: ShopDb, input: z.input<typeof productQuery>) {
   const f = productQuery.parse(input);
   const rows = await db.select({ id: shopProducts.id, name: shopProducts.name, slug: shopProducts.slug, thumbnail: shopProducts.thumbnail, category: shopCategories.name, featured: shopProducts.isFeatured,
-    visibility: shopProducts.visibility, state: stateSql, updatedAt: shopProducts.updatedAt, variants: sql<number>`(select count(*) from shop_product_variants v where v.product_id = shop_products.id and v.deleted_at is null)::int`,
+    visibility: shopProducts.visibility, state: stateSql, stock: stockSql, updatedAt: shopProducts.updatedAt, variants: sql<number>`(select count(*) from shop_product_variants v where v.product_id = shop_products.id and v.deleted_at is null)::int`,
     total: sql<number>`count(*) over()::int` }).from(shopProducts).innerJoin(shopCategories, eq(shopCategories.id, shopProducts.categoryId))
     .where(and(f.q ? or(ilike(shopProducts.name, word(f.q)), ilike(shopProducts.slug, word(f.q))) : undefined, f.category ? eq(shopProducts.categoryId, f.category) : undefined,
       f.state ? sql`${stateSql} = ${f.state}` : isNull(shopProducts.deletedAt))).orderBy(f.sort === "name" ? asc(shopProducts.name) : desc(shopProducts.id), desc(shopProducts.id)).limit(25).offset(f.offset);
