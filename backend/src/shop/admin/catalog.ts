@@ -75,7 +75,7 @@ export async function previewImport(db: ShopDb, input: z.input<typeof importDto>
   }
   return result;
 }
-const known = ["NOT_FOUND", "UNAVAILABLE", "SLUG_USED", "SKU_USED", "RATE_REQUIRED", "RATE_STALE", "TARGET_IMPOSSIBLE", "MARGIN_BLOCKED", "COST_REVIEW", "ARCHIVED"];
+const known = ["NOT_FOUND", "UNAVAILABLE", "SLUG_USED", "SKU_USED", "RATE_REQUIRED", "RATE_STALE", "TARGET_IMPOSSIBLE", "MARGIN_BLOCKED", "COST_REVIEW", "ARCHIVED", "NOT_SELLABLE", "INVALID_STATE"];
 const safe = (error: unknown) => error instanceof Error && known.includes(error.message) ? error.message : error instanceof z.ZodError ? "INVALID_INPUT" : "FAILED";
 
 /** Setiap baris punya transaksi sendiri. Mapping yang sudah ada dikembalikan apa adanya tanpa menimpa data kustom. */
@@ -212,6 +212,18 @@ export async function changeProductState(db: ShopDb, actor: string, productId: n
     await audit(tx, actor, "PRODUCT_" + action, "product:" + productId, null);
     return { id: row.id, isActive: row.isActive };
   });
+}
+
+export const bulkStateDto = stateDto.extend({ ids: z.array(id).min(1).max(100).refine(v => new Set(v).size === v.length) });
+/** Setiap produk punya transaksi sendiri dan aturan yang sama dengan perubahan satuan. Satu yang gagal tidak menahan yang lain. */
+export async function changeProductStates(db: ShopDb, actor: string, input: z.input<typeof bulkStateDto>) {
+  const { ids, action } = bulkStateDto.parse(input);
+  const result: { id: number; error: string | null }[] = [];
+  for (const productId of ids) {
+    try { await changeProductState(db, actor, productId, action); result.push({ id: productId, error: null }); }
+    catch (error) { result.push({ id: productId, error: safe(error) }); }
+  }
+  return result;
 }
 
 export async function productDetail(db: ShopDb, productId: number) {

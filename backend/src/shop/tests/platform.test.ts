@@ -215,6 +215,25 @@ test("P2-002/004/005 catalog filters, product states and safe category archive",
   await goods.archiveCategory(db, admin.id, category.id);
 });
 
+test("P2-004 bulk state change reports each product and keeps the good ones", async () => {
+  const { productId } = await variantOf("forma");
+  const [{ categoryId }] = await db.select().from(schema.shopProducts).where(eq(schema.shopProducts.id, productId));
+  const empty = await goods.createProduct(db, admin.id, { name: "Tanpa varian", categoryId });
+  const send = (action: string, ids: number[], who?: string) => call("/admin/shop/products/state", { action, ids }, who);
+  const change = async (action: string, ids: number[]) => await (await send(action, ids)).json();
+  const states = async () => [(await goods.productDetail(db, productId)).state, (await goods.productDetail(db, empty.id)).state];
+  assert.deepEqual(await change("UNPUBLISH", [productId, empty.id]), [{ id: productId, error: null }, { id: empty.id, error: null }]);
+  assert.deepEqual(await states(), ["INACTIVE", "DRAFT"]);
+  assert.deepEqual(await change("PUBLISH", [empty.id, 999999, productId]), [{ id: empty.id, error: "NOT_SELLABLE" }, { id: 999999, error: "NOT_FOUND" }, { id: productId, error: null }]);
+  assert.deepEqual(await states(), ["PUBLISHED", "DRAFT"]);
+  await change("ARCHIVE", [empty.id]);
+  assert.deepEqual(await change("RESTORE", [productId, empty.id]), [{ id: productId, error: "INVALID_STATE" }, { id: empty.id, error: null }]);
+  assert.deepEqual(await states(), ["PUBLISHED", "DRAFT"]);
+  for (const ids of [[], [productId, productId], Array.from({ length: 101 }, (_, i) => i + 1)]) assert.equal((await send("PUBLISH", ids)).status, 400);
+  assert.equal((await send("PUBLISH", [productId], "nobody")).status, 401);
+  await change("ARCHIVE", [empty.id]);
+});
+
 test("P2-004 a draft shows its price to staff but still cannot be bought", async () => {
   const variant = await variantOf("forma");
   await goods.changeProductState(db, "admin", variant.productId, "UNPUBLISH");

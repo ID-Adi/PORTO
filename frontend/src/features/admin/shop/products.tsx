@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { ShopAdminData } from "@porto/api";
 import { Pencil, Plus } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { area, Badge, Bar, box, Check, compact, currency, explain, Field, filled, Filter, input, labels, link, Modal, muted, PageButtons, percent, query, Row, Search, Section, State, Submit, Table, useAdmin, useCan, useSave, useUrl, values, Views, when } from "./common";
 
@@ -110,16 +111,47 @@ function ProductPage({id}:{id:number}) {
       <Section title="Varian dan harga" action={can("shop.pricing.manage") && p.state!=="ARCHIVED" && <Button size="sm" variant="outline" onClick={()=>add(true)}><Plus/>Varian</Button>}><div className="grid gap-3">{p.variants.length?p.variants.map(v=><VariantCard key={v.id} v={v} productId={id}/>):<p className={muted}>Belum ada varian. Produk belum bisa ditayangkan.</p>}</div></Section></div>
     {adding && <VariantForm productId={id} close={()=>add(false)}/>}</div>;
 }
+type Product = ShopAdminData["products"]["rows"][number];
+const actions = [["PUBLISH","Tayangkan","ditayangkan"],["UNPUBLISH","Sembunyikan","disembunyikan"],["ARCHIVE","Arsipkan","diarsipkan"],["RESTORE","Pulihkan","dipulihkan"]] as const;
+/** Produk yang gagal tetap tercentang beserta alasannya, supaya bisa diperbaiki lalu diulang. */
+function Bulk({items,choose}:{items:Product[];choose:(rows:Product[])=>void}) {
+  const [failed,report] = useState(()=>new Map<number,string>());
+  const save = useSave<ShopAdminData["productStates"]>(undefined,"");
+  const run = ([action,,done]: typeof actions[number], rows: Product[]) => {
+    if (action==="ARCHIVE" && !window.confirm(`Arsipkan ${rows.length} produk? Riwayat pesanan tetap ada.`)) return;
+    report(new Map());
+    save.mutate({path:"products/state",body:{action,ids:rows.map(p=>p.id)}},{onSuccess:result=>{
+      const errors = new Map(result.flatMap(r=>r.error?[[r.id,r.error] as const]:[]));
+      const count = result.length-errors.size;
+      if (count) toast.success(`${count} produk ${done}`);
+      if (errors.size) toast.error(`${errors.size} produk gagal ${done}`);
+      report(errors);
+      choose(rows.filter(p=>errors.has(p.id)));
+    }});
+  };
+  const problems = items.filter(p=>failed.has(p.id));
+  if (!items.length) return null;
+  return <div className="mb-3 grid gap-2 rounded-lg border border-(--border) bg-(--muted) p-3"><div className="flex flex-wrap items-center gap-2"><span className="mr-auto font-medium" aria-live="polite">{items.length} dipilih{items.length===100 && " (batas)"}</span>
+    {actions.map(a=>{ const rows = items.filter(p=>(p.state==="ARCHIVED")===(a[0]==="RESTORE")); return rows.length>0 && <Button key={a[0]} size="sm" variant="outline" disabled={save.isPending} onClick={()=>run(a,rows)}>{a[1]}{rows.length<items.length && ` (${rows.length})`}</Button>; })}
+    <Button size="sm" variant="ghost" disabled={save.isPending} onClick={()=>choose([])}>Kosongkan</Button></div>
+    {save.isPending && <p role="status" className={muted}>Memproses…</p>}
+    {problems.length>0 && <ul role="alert" className="grid gap-1 text-rose-700">{problems.map(p=><li key={p.id}>{p.name}: {explain(failed.get(p.id)!)}</li>)}</ul>}</div>;
+}
 function List() {
   const url = useUrl();
   const offset = url.number("offset"), id = url.number("product");
   const categories = useAdmin<Category[]>("categories");
   const {data,error} = useAdmin<ShopAdminData["products"]>(id?null:"products"+query({q:url.get("q"),state:url.get("status"),category:url.get("category"),sort:url.get("sort"),offset}));
   const [adding,add] = useState(false);
+  // Pilihan disimpan per ID agar tetap ada saat pindah halaman atau mengganti filter.
+  const [chosen,choose] = useState(()=>new Map<number,Product>());
+  const pick = (rows: Product[], on: boolean) => choose(now=>{ const next = new Map(now); for (const p of rows) if (!on) next.delete(p.id); else if (next.size<100 || next.has(p.id)) next.set(p.id,p); return next; });
   if (id) return <ProductPage key={id} id={id}/>;
   return <Section title="Produk toko" note={data?data.total+" produk":undefined} action={<><Button variant="outline" onClick={()=>url.set({tab:"supplier",view:"katalog"},{reset:true})}>Impor dari supplier</Button><Button onClick={()=>add(true)}><Plus/>Produk</Button></>}>
     <Bar><Search placeholder="Nama atau slug"/><Filter name="status" label="Semua status" options={["DRAFT","PUBLISHED","INACTIVE","OUT_OF_STOCK","ARCHIVED"].map(s=>[s,labels[s]])}/><Filter name="category" label="Semua kategori" options={(categories.data ?? []).map(c=>[String(c.id),c.name])}/><Filter name="sort" label="Terbaru" options={[["name","Nama A–Z"]]}/></Bar>
-    {!data?<State error={error}/>:<><Table label="Daftar produk" head={["Produk","Kategori","Varian","Status","Diubah"]} empty="Tidak ada produk yang cocok.">{data.rows.map(p=><tr key={p.id}><td><button className={link+" max-w-72 truncate"} onClick={()=>url.set({product:p.id})}>{p.name}</button><p className={muted}>{p.slug}{p.featured && " · unggulan"}{p.visibility==="UNLISTED" && " · tidak terdaftar"}</p></td>
+    {!data?<State error={error}/>:<><Bulk items={[...chosen.values()]} choose={rows=>choose(new Map(rows.map(p=>[p.id,p])))}/>{data.rows.length>0 && <Check label="Pilih semua di halaman ini" checked={data.rows.every(p=>chosen.has(p.id))} onChange={e=>pick(data.rows,e.target.checked)}/>}
+      <Table label="Daftar produk" head={["","Produk","Kategori","Varian","Status","Diubah"]} empty="Tidak ada produk yang cocok.">{data.rows.map(p=><tr key={p.id}><td><input type="checkbox" className="size-4 accent-(--primary)" aria-label={"Pilih "+p.name} checked={chosen.has(p.id)} onChange={e=>pick([p],e.target.checked)}/></td>
+      <td><button className={link+" max-w-72 truncate"} onClick={()=>url.set({product:p.id})}>{p.name}</button><p className={muted}>{p.slug}{p.featured && " · unggulan"}{p.visibility==="UNLISTED" && " · tidak terdaftar"}</p></td>
       <td>{p.category}</td><td>{p.variants}</td><td><Badge status={p.state}/></td><td>{when(p.updatedAt)}</td></tr>)}</Table><PageButtons offset={offset} more={offset+25<data.total} go={n=>url.set({offset:n})}/></>}
     {adding && <Modal title="Produk baru" close={()=>add(false)} wide><ProductForm done={n=>{ add(false); url.set({product:n}); }}/></Modal>}</Section>;
 }
