@@ -5,6 +5,7 @@ import { gateways, methods, orderItems, orders, quotes, payments, paymentHistory
 import { checkout, offer } from "../checkout.js";
 import type { ShopDb } from "../database.js";
 import { allocate, totalIdr } from "../pricing.js";
+import { verifyLive } from "../live.js";
 import { readSettings } from "../settings.js";
 import { demoEnabled } from "../providers/index.js";
 import { gateway, gatewayAvailable, guardGateway, type Payment } from "./gateway.js";
@@ -120,8 +121,11 @@ export async function initialize(db: ShopDb, p: Payment) {
   });
 }
 
-export async function createInvoice(db: ShopDb, customer: Customer, input: z.input<typeof createDto>, expectedPrices?: string[]) {
+export async function createInvoice(db: ShopDb, customer: Customer, input: z.input<typeof createDto>, expectedPrices?: string[], transport: typeof fetch = fetch) {
   const { idempotencyKey, quoteId, ...data } = createDto.parse(input);
+  // Di luar transaksi supaya panggilan jaringan tidak menahan kunci. Permintaan ulang untuk invoice yang sudah ada tidak perlu dicek lagi.
+  const [known] = await db.select({ id: orders.id }).from(orders).where(eq(orders.checkoutKey, idempotencyKey));
+  if (!known) await verifyLive(db, data.lines.map(l => l.productVariantId), transport);
   const checkoutHash = digest(data);
   const attempt = await db.transaction(async tx => {
     await tx.select({ id: user.id }).from(user).where(eq(user.id, customer.id)).for("update");

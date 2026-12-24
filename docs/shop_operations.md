@@ -81,8 +81,8 @@ Implementasi memakai anggapan berikut. Konfirmasikan sebelum transaksi nyata.
 | `SHOP_ENCRYPTION_KEY` | kosong | Wajib untuk demo, 64 digit hex. Harus stabil |
 | `PRODSELLER_API_KEY` | kosong | Akses baca saldo dan katalog |
 | `SHOP_ALLOW_SUPPLIER_READ` | `true` | `false` memblokir semua permintaan ke ProdSeller |
-| `SHOP_SCHEDULED_SYNC` | `false` | Sinkronisasi baca berkala oleh worker |
-| `SHOP_SYNC_INTERVAL_MINUTES` | `60` | 5 sampai 10080 |
+| `SHOP_SCHEDULED_SYNC` | `false` | Cek harga dan stok ProdSeller berkala oleh proses API (`backend/src/shop/live.ts`) |
+| `SHOP_SYNC_INTERVAL_MINUTES` | `60` | 1 sampai 10080. Production memakai 1 |
 | `SHOP_SEND_EMAILS` | `false` | Worker mengirim antrean notifikasi lewat SMTP |
 | `SHOP_ALLOW_PURCHASE`, `SHOP_ALLOW_PAYMENT`, `SHOP_ALLOW_REFUND`, `SHOP_AUTO_FULFILLMENT` | `false` | Dicadangkan. Nilai `true` menolak startup karena adapter live belum ada |
 | `SHOP_TEST_DATABASE_URL` | kosong | Hanya tes. PostgreSQL loopback tempat suite membuat database sementara |

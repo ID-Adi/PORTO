@@ -8,7 +8,7 @@ const schema = z.object({
   SHOP_DEMO: flag, SHOP_ALLOW_PURCHASE: flag, SHOP_ALLOW_PAYMENT: flag, SHOP_ALLOW_REFUND: flag,
   SHOP_AUTO_FULFILLMENT: flag, SHOP_SCHEDULED_SYNC: flag, SHOP_SEND_EMAILS: flag,
   SHOP_ALLOW_SUPPLIER_READ: z.enum(["true", "false"]).default("true").transform(v => v === "true"),
-  SHOP_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(5).max(10080).default(60),
+  SHOP_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(10080).default(60),
   SHOP_MOCK_WEBHOOK_SECRET: z.string().optional(), SHOP_ENCRYPTION_KEY: z.string().optional(),
   PRODSELLER_API_KEY: z.string().optional(),
 });

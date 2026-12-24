@@ -25,5 +25,5 @@ export function prodSellerReader(db: ShopDb, transport: typeof fetch = fetch) {
   if (!shopConfig().env.SHOP_ALLOW_SUPPLIER_READ) throw new ProviderError("DISABLED");
   const provider = new ProdSellerProvider(process.env.PRODSELLER_API_KEY?.trim() ?? "", requestBudget(db), transport,
     transport === fetch ? { retries: 2, circuit } : {});
-  return { getProducts: () => provider.getProducts(), getBalance: () => provider.getBalance() };
+  return { getProducts: () => provider.getProducts(), getProductById: (id: string) => provider.getProductById(id), getBalance: () => provider.getBalance() };
 }

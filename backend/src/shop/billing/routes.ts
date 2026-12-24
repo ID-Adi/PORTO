@@ -2,6 +2,7 @@ import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import { acknowledge, evaluateAlerts, listAlerts } from "../admin/alerts.js";
 import * as goods from "../admin/catalog.js";
@@ -19,6 +20,7 @@ import { financialAudit, gateways, methods, orders, paymentHistory, payments, re
 import { SlidingWindowRateLimiter } from "../../lib/sliding-window-rate-limit.js";
 import { isBlocked, offer } from "../checkout.js";
 import type { ShopDb } from "../database.js";
+import { CatalogFeed } from "../live.js";
 import { purchaseForOwner, resolveReview, revealDelivery, reviewDto } from "../fulfillment.js";
 import { listStaff, permissionsOf, requirePermission, saveStaff, staffDto, type Actor, type Permission } from "../permissions.js";
 import { readSettings, saveSettings, settingsDto } from "../settings.js";
@@ -102,6 +104,26 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     return c.json({ status: ok ? "ready" : "unavailable" }, ok ? 200 : 503);
   });
   app.get("/shop/catalog/categories", open, async c => c.json(await store.publicCategories(db)));
+  const feed = new CatalogFeed(db);
+  app.get("/shop/catalog/stream", open, c => {
+    if (feed.size >= 2000) return c.json({ error: "LIMIT" }, 503);
+    // Cloudflare memutus koneksi yang diam 100 detik.
+    c.header("X-Accel-Buffering", "no");
+    return streamSSE(c, async stream => {
+      let changed = false, wake = () => {};
+      const stop = feed.subscribe(() => { changed = true; wake(); });
+      stream.onAbort(() => { stop(); wake(); });
+      try {
+        await stream.writeSSE({ event: "ready", data: "" });
+        while (!stream.aborted) {
+          if (!changed) await new Promise<void>(resolve => { const timer = setTimeout(resolve, 25_000); wake = () => { clearTimeout(timer); resolve(); }; });
+          if (stream.aborted) break;
+          await stream.writeSSE(changed ? { event: "change", data: "" } : { event: "ping", data: "" });
+          changed = false;
+        }
+      } finally { stop(); }
+    });
+  });
   app.get("/shop/catalog/products", open, async c => c.json(await store.publicCatalog(db, store.catalogDto.parse(c.req.query()))));
   app.get("/shop/catalog/products/:slug", open, async c => c.json(await store.publicProduct(db, z.string().regex(/^[a-z0-9-]{1,150}$/).parse(c.req.param("slug")))));
   app.post("/shop/catalog/lookup", open, bodyLimit({ maxSize: 16384 }), async c => c.json(await store.publicLookup(db, store.wishDto.parse(await c.req.json()).productIds)));
@@ -165,7 +187,7 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     return c.json({ rows, after: ids.length === 100 ? ids.at(-1)?.id : null });
   });
   app.post("/shop/checkout/preview", async c => c.json(await createQuote(db, c.get("actor"), previewDto.parse(await c.req.json()))));
-  app.post("/shop/checkout", async c => c.json(await result(await createInvoice(db, c.get("actor"), createDto.parse(await c.req.json())))));
+  app.post("/shop/checkout", async c => c.json(await result(await createInvoice(db, c.get("actor"), createDto.parse(await c.req.json()), undefined, supplierTransport))));
   app.get("/shop/orders", async c => {
     const { limit, offset } = page(c);
     return c.json(await db.select({ id: orders.id, invoiceNumber: orders.invoiceNumber, createdAt: orders.createdAt,

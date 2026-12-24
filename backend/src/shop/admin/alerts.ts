@@ -1,6 +1,6 @@
 import Decimal from "decimal.js-light";
 import { and, desc, eq, inArray, isNull, notInArray, sql } from "drizzle-orm";
-import { financialAudit, productProviders, providerProducts, providers, shopAlerts, supplierBalances, variants } from "../../db/schema/shop.js";
+import { financialAudit, heartbeats, productProviders, providerProducts, providers, shopAlerts, supplierBalances, variants } from "../../db/schema/shop.js";
 import { currentRate, evaluate, isBlocked, sellable } from "../checkout.js";
 import { shopConfig } from "../config.js";
 import type { ShopDb } from "../database.js";
@@ -32,6 +32,9 @@ async function conditions(db: ShopDb): Promise<Found[]> {
   let rate = null;
   try { rate = await currentRate(db, "USDT", rules.settings); }
   catch (error) { if (!isBlocked(error)) throw error; found.push({ key: "rate", kind: error.message, severity: "CRITICAL", message: error.message === "RATE_STALE" ? "Kurs melewati umur maksimum. Penjualan berhenti." : "Kurs belum tersedia. Penjualan berhenti." }); }
+  const [auto] = rules.settings.autoRate ? await db.select().from(heartbeats).where(eq(heartbeats.name, "rate")) : [];
+  if (auto?.detail?.status === "HELD") found.push({ key: "rate-jump", kind: "RATE_JUMP", severity: "CRITICAL", message: `Kurs otomatis Rp${auto.detail.rate} ditahan karena berbeda lebih dari 5% dari kurs aktif`, details: { rate: String(auto.detail.rate), source: String(auto.detail.source) } });
+  if (auto?.detail?.status === "SOURCE_FAILED") found.push({ key: "rate-source", kind: "RATE_SOURCE", severity: "WARNING", message: "Sumber kurs otomatis tidak bisa dibaca. Kurs terakhir masih dipakai." });
   if (rate) for (const source of await sellable(db)) {
     try { evaluate(source, rate, 1, rules); }
     catch (error) {

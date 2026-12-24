@@ -56,6 +56,12 @@ function grouped(list: Offer[]) {
   return [...map.values()];
 }
 
+/** Sidik harga dan stok semua yang dijual. Hanya dibandingkan di server, tidak pernah dikirim. */
+export async function catalogState(db: ShopDb) {
+  const list = await offers(db, await sellable(db));
+  return list.map(o => [o.source.product.id, o.source.variant.id, o.price, o.source.variant.originalPrice, o.available, o.maxQuantity, o.source.product.visibility].join(":")).sort().join("|");
+}
+
 export async function publicCategories(db: ShopDb) {
   const list = grouped(await offers(db, await sellable(db, eq(shopProducts.visibility, "PUBLIC"))));
   const rows = await db.select({ id: shopCategories.id, slug: shopCategories.slug, name: shopCategories.name, icon: shopCategories.icon, image: shopCategories.image, description: shopCategories.description })

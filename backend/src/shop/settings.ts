@@ -12,6 +12,8 @@ export const settingsDto = z.strictObject({
   maximumCostIncrease: percent.default("25"),
   roundingStep: z.int().min(1).max(1000000).default(1),
   rateBuffer: percent.default("0"), rateMaxAgeHours: z.int().min(1).max(8760).default(168),
+  // Kurs diambil tiap jam. Kurs manual tetap bisa diisi kapan saja.
+  autoRate: z.boolean().default(true),
   autoReprice: z.boolean().default(true),
   quoteMinutes: z.int().min(1).max(60).default(10),
   // Pemisahan orang untuk refund. Matikan hanya bila toko dioperasikan satu admin.

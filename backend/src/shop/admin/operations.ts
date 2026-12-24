@@ -43,7 +43,7 @@ export async function operations(db: ShopDb) {
   const [counts] = Array.isArray(result) ? result : result.rows;
   const beats = await db.select().from(heartbeats).orderBy(heartbeats.name);
   return { counts, latency: latency(), supplierCircuitOpen: supplierCircuitOpen(), mode: shopConfig().origin,
-    heartbeats: beats.map(b => ({ ...b, stale: Date.now() - b.at.getTime() > 120_000 })), checkedAt: new Date() };
+    heartbeats: beats.map(b => ({ ...b, stale: Date.now() - b.at.getTime() > (b.name === "rate" ? 7_200_000 : 120_000) })), checkedAt: new Date() };
 }
 
 export async function ready(db: ShopDb) {

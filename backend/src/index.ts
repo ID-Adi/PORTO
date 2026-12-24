@@ -9,6 +9,8 @@ import { db } from "./db/index.js";
 import { createShopAuthRoutes } from "./shop/auth-routes.js";
 import { billingRoutes } from "./shop/billing/routes.js";
 import { assertShopConfig } from "./shop/config.js";
+import { startSupplierPoller } from "./shop/live.js";
+import { startRateRefresher } from "./shop/rates.js";
 import { startToolRetentionSweeper } from "./lib/tool-retention.js";
 import { canvasAgentStreamRoute } from "./routes/canvas-agent-stream.js";
 import { mcpRoute } from "./routes/mcp.js";
@@ -105,6 +107,8 @@ app.get("/", (c) => c.json({ status: "ok" }));
 
 // Retensi history /tools: pangkas row + file di luar 50 terbaru per user×kind.
 startToolRetentionSweeper();
+startRateRefresher(db);
+startSupplierPoller(db);
 
 const port = Number(process.env.PORT) || 4002;
 serve({ fetch: app.fetch, port }, (info) => {

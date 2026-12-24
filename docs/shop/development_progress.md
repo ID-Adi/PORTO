@@ -305,9 +305,9 @@ COMPLETED · LOCALLY_TESTED
 
 COMPLETED · LOCALLY_TESTED
 
-- **Implementasi** — Kurs manual, waktu efektif, buffer dan umur maksimum.
-- **Bukti** — Tes `P3-003/004 rates expire`
-- **Batas** — Sumber kurs otomatis tidak dibuat karena opsional
+- **Implementasi** — Kurs manual, waktu efektif, buffer dan umur maksimum. Kurs otomatis tiap jam dari Indodax dengan cadangan CoinGecko (`backend/src/shop/rates.ts`), berjalan di proses API.
+- **Bukti** — Tes `P3-003/004 rates expire` dan `P3-003 automatic rate`
+- **Batas** — Lonjakan di atas 5% ditahan sampai admin mengisi kurs
 
 ### P3-004 bukti
 

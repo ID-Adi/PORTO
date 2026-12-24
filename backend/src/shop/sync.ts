@@ -2,8 +2,22 @@ import { and, eq, gt, isNull, lt, notInArray, sql } from "drizzle-orm";
 import { priceHistory, productProviders, providerProducts as catalog, providers, syncLogs } from "../db/schema/shop.js";
 import type { ShopDb } from "./database.js";
 import { exceeds } from "./pricing.js";
-import { readSettings } from "./settings.js";
+import { readSettings, type Settings } from "./settings.js";
 import { catalogDto, ProviderError, type DigitalProductProvider } from "./providers/contract.js";
+
+/** Kenaikan di atas batas menunggu persetujuan admin. Kenaikan wajar mengikuti repricing otomatis. */
+export async function followPrice(db: ShopDb, supplyId: number, price: string, settings: Settings) {
+  if (!settings.autoReprice) return;
+  const links = await db.select().from(productProviders).where(eq(productProviders.providerProductId, supplyId));
+  for (const link of links) if (link.approvedCost !== null && !exceeds(link.approvedCost, price, settings.maximumCostIncrease)) {
+    await db.update(productProviders).set({ approvedCost: price }).where(eq(productProviders.id, link.id));
+  }
+}
+
+/** Cek tiap menit menghasilkan ribuan log tanpa isi. Log yang mencatat perubahan atau kegagalan tetap disimpan. */
+export const pruneSyncLogs = (db: ShopDb) => db.delete(syncLogs).where(and(
+  eq(syncLogs.trigger, "SCHEDULE"), eq(syncLogs.status, "SUCCESS"), eq(syncLogs.createdProducts, 0), eq(syncLogs.priceChanges, 0), eq(syncLogs.missingProducts, 0),
+  lt(syncLogs.startedAt, sql`now() - interval '1 day'`), sql`not exists (select 1 from shop_price_history h where h.sync_log_id = ${syncLogs.id})`));
 
 export async function synchronize(db: ShopDb, code: string, api: Pick<DigitalProductProvider, "getProducts">, options: { trigger?: "MANUAL" | "SCHEDULE" | "RETRY"; confirmMissing?: boolean } = {}) {
   const began = Date.now();
@@ -28,7 +42,7 @@ export async function synchronize(db: ShopDb, code: string, api: Pick<DigitalPro
         eq(syncLogs.providerId, providerId), gt(syncLogs.id, log.id), eq(syncLogs.status, "SUCCESS"),
       ));
       if (newer) throw new ProviderError("INVALID");
-      const previous = await tx.select({ id: catalog.externalProductId, row: catalog.id, price: catalog.price, active: catalog.isActive }).from(catalog)
+      const previous = await tx.select({ id: catalog.externalProductId, row: catalog.id, price: catalog.price, stock: catalog.stock, active: catalog.isActive }).from(catalog)
         .where(eq(catalog.providerId, providerId));
       const existing = new Map(previous.map(p => [p.id, p]));
       const received = new Set(products.map(p => p.id));
@@ -44,7 +58,8 @@ export async function synchronize(db: ShopDb, code: string, api: Pick<DigitalPro
         const deliveryType = p.requiresEmailActivation ? "EMAIL" : p.delivery.type === "instant" ? "INSTANT" : "CUSTOM";
         const data = {
           name: p.name, price: p.price, publicPrice: p.publicPrice ?? null, currency: provider.currency,
-          stock: p.stock ?? null, inStock: p.inStock && p.stock !== 0, sold: p.sold ?? null,
+          // Daftar ProdSeller tidak memuat jumlah stok. Angka dari endpoint detail dipertahankan selama produk masih tersedia.
+          stock: p.stock !== undefined ? p.stock : p.inStock ? existing.get(p.id)?.stock || null : null, inStock: p.inStock && p.stock !== 0, sold: p.sold ?? null,
           description: p.description ?? null, imageUrl: p.imageUrl ?? null, externalDelivery: p.delivery.type,
           requiresEmailActivation: p.requiresEmailActivation, deliveryType,
           lastSyncAt: now, isActive: true, deletedAt: null, missingSince: null,
@@ -56,13 +71,7 @@ export async function synchronize(db: ShopDb, code: string, api: Pick<DigitalPro
           await tx.insert(priceHistory).values({ providerProductId: saved.id, syncLogId: log.id, previousPrice: before ?? null, price: p.price });
           if (before !== undefined) priceChanges++;
         }
-        // Kenaikan di atas batas menunggu persetujuan admin. Kenaikan wajar mengikuti repricing otomatis.
-        if (before !== undefined && settings.autoReprice) {
-          const links = await tx.select().from(productProviders).where(eq(productProviders.providerProductId, saved.id));
-          for (const link of links) if (link.approvedCost !== null && !exceeds(link.approvedCost, p.price, settings.maximumCostIncrease)) {
-            await tx.update(productProviders).set({ approvedCost: p.price }).where(eq(productProviders.id, link.id));
-          }
-        }
+        if (before !== undefined) await followPrice(tx, saved.id, p.price, settings);
       }
       // A complete, validated list is the only source of tombstones.
       await tx.update(catalog).set({ isActive: false, inStock: false, missingSince: now }).where(and(

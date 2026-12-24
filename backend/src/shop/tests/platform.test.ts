@@ -17,7 +17,7 @@ import { localDay, record } from "../admin/finance.js";
 import { createRecurring, occurrence, postRecurring } from "../admin/recurring.js";
 import { bucketOf, finance } from "../admin/report.js";
 import { changeSettlement, createSettlement, receiveSettlement } from "../admin/settlement.js";
-import { checkBalance, resolveBalance, scheduledSync } from "../admin/supplier.js";
+import { checkBalance, configureProdSeller, resolveBalance, scheduledSync } from "../admin/supplier.js";
 import { createInvoice, createQuote } from "../billing/checkout.js";
 import { decideRefund, recheckRefund, refundNext, requestRefund } from "../billing/refunds.js";
 import { billingRoutes } from "../billing/routes.js";
@@ -25,6 +25,7 @@ import { seedBilling } from "../billing/seed.js";
 import { simulate } from "../billing/simulator.js";
 import { offer } from "../checkout.js";
 import { assertShopConfig, guardEffect } from "../config.js";
+import { CatalogFeed, pollSupplier, refreshSupply, verifyLive } from "../live.js";
 import { purchaseForOwner, resolveReview, workOnce } from "../fulfillment.js";
 import { accounts, balanceOf, catchUp, post, reverse } from "../journal.js";
 import { saveStaff } from "../permissions.js";
@@ -32,10 +33,11 @@ import { allocate, price } from "../pricing.js";
 import { ProviderError, type DigitalProductProvider } from "../providers/contract.js";
 import { demoProvider } from "../providers/demo.js";
 import { Circuit, ProdSellerProvider } from "../providers/prodseller.js";
+import { fetchRate, refreshRate } from "../rates.js";
 import { seedShop } from "../seed.js";
 import { readSettings, saveSettings } from "../settings.js";
 import { mergeCart, publicCatalog, publicProduct, readCart } from "../store.js";
-import { synchronize } from "../sync.js";
+import { pruneSyncLogs, synchronize } from "../sync.js";
 
 const { db, migrate: applyMigrations, close } = await testDatabase();
 const { orders, payments, variants, methods, providerOrders, orderItems, deliveries, refunds, mockLedger, journals, journalLines, providerProducts, providers, productProviders, shopAlerts, exchangeRates, user } = schema;
@@ -131,7 +133,7 @@ test("P0-005 unsafe environment combinations are refused without printing values
   assert.throws(() => assertShopConfig({ SHOP_DEMO: "true" }), /SHOP_DEMO_IN_PRODUCTION/);
   for (const flag of ["PURCHASE", "PAYMENT", "REFUND"]) assert.throws(() => assertShopConfig({ ...good, ["SHOP_ALLOW_" + flag]: "true" }), /NOT_SUPPORTED/);
   assert.throws(() => assertShopConfig({ ...good, SHOP_ENCRYPTION_KEY: "private-value" }), e => e instanceof Error && !e.message.includes("private-value"));
-  assert.throws(() => assertShopConfig({ ...good, SHOP_SYNC_INTERVAL_MINUTES: "1" }), /SHOP_CONFIG_INVALID/);
+  assert.throws(() => assertShopConfig({ ...good, SHOP_SYNC_INTERVAL_MINUTES: "0" }), /SHOP_CONFIG_INVALID/);
   guardEffect("purchase", "DEMO", "mock");
   assert.throws(() => guardEffect("purchase", "DEMO", "live"), /EFFECT_BLOCKED/);
   assert.throws(() => guardEffect("refund", "LIVE", "mock"), /EFFECT_BLOCKED/);
@@ -239,6 +241,98 @@ test("P2-006/007 partial catalog is rejected, two schedulers run one sync, stale
   assert.equal(runs, 1);
 });
 
+test("live price and stock: polling, detail quantities, checkout verification and the change feed", async t => {
+  const key = process.env.PRODSELLER_API_KEY;
+  process.env.SHOP_DEMO = "false";
+  process.env.PRODSELLER_API_KEY = "test-fixture";
+  t.after(async () => {
+    process.env.SHOP_DEMO = "true";
+    if (key === undefined) delete process.env.PRODSELLER_API_KEY; else process.env.PRODSELLER_API_KEY = key;
+    await db.delete(schema.priceHistory).where(sql`provider_product_id in (select p.id from shop_provider_products p join shop_providers s on s.id = p.provider_id where s.code = 'prodseller')`);
+    await db.execute(sql`delete from shop_product_providers where provider_product_id in (select p.id from shop_provider_products p join shop_providers s on s.id = p.provider_id where s.code = 'prodseller')`);
+    await db.execute(sql`update shop_providers set is_active = false where code = 'prodseller'`);
+  });
+  let price = 5, inStock = true, stock: number | null = 7, status = 200;
+  const calls: string[] = [];
+  const item = (id: string) => ({ id, name: id, price, delivery: { type: "instant" }, requiresEmailActivation: false });
+  const transport = (async (url: string) => {
+    calls.push(url.replace("https://prodseller.com/v1", ""));
+    if (status !== 200) return new Response("", { status });
+    return Response.json(url.endsWith("/products") ? { products: [{ ...item("live-1"), inStock }, { ...item("live-2"), inStock }] } : { ...item("live-1"), stock });
+  }) as unknown as typeof fetch;
+  await configureProdSeller(db, true);
+  const lapse = () => db.update(providers).set({ nextSyncAt: null }).where(eq(providers.code, "prodseller"));
+  const supply = async () => (await db.select().from(providerProducts).where(eq(providerProducts.externalProductId, "live-1")))[0];
+  assert.equal(await pollSupplier(db, 1, transport), true);
+  assert.equal(await pollSupplier(db, 1, transport), false);
+  assert.deepEqual(calls, ["/products"]);
+
+  const v = await variantOf("mono"), first = await supply();
+  const [link] = await db.insert(productProviders).values({ productVariantId: v.id, providerProductId: first.id, approvedCost: "5", isActive: true }).returning();
+  let events = 0;
+  const feed = new CatalogFeed(db, 60_000), stop = feed.subscribe(() => { events++; });
+  while (Reflect.get(feed, "state") === undefined) await new Promise(r => setTimeout(r, 5));
+  await feed.check();
+  assert.equal(events, 0);
+
+  // Hanya produk yang dijual dicek detailnya, dan daftar berikutnya tidak menghapus angka stoknya.
+  calls.length = 0;
+  await lapse();
+  await pollSupplier(db, 1, transport);
+  assert.deepEqual(calls, ["/products", "/products/live-1"]);
+  assert.equal((await supply()).stock, 7);
+  await feed.check();
+  assert.equal(events, 1);
+  await synchronize(db, "prodseller", { getProducts: async () => [{ ...item("live-1"), price: "5", inStock: true }, { ...item("live-2"), price: "5", inStock: true }] });
+  assert.equal((await supply()).stock, 7);
+
+  // Kenaikan harga wajar tercatat dan diikuti. Stok nol langsung menutup penjualan.
+  price = 5.5; stock = 0;
+  await refreshSupply(db, first, transport);
+  assert.deepEqual([(await supply()).price, (await supply()).inStock], ["5.5000000000", false]);
+  assert.equal((await db.select().from(productProviders).where(eq(productProviders.id, link.id)))[0].approvedCost, "5.5000000000");
+  await assert.rejects(offer(db, v.id, 1), /UNAVAILABLE/);
+  await feed.check();
+  await feed.check();
+  assert.equal(events, 2);
+  stop();
+  assert.equal(feed.size, 0);
+
+  // Checkout: hasil yang baru saja dibaca dipakai ulang, gangguan singkat ditoleransi, data tua ditolak.
+  calls.length = 0;
+  await verifyLive(db, [v.id], transport);
+  assert.deepEqual(calls, []);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 20_000 });
+  status = 500;
+  await verifyLive(db, [v.id], transport);
+  assert.equal(calls.length, 1);
+  t.mock.timers.setTime(Date.now() + 200_000);
+  await assert.rejects(verifyLive(db, [v.id], transport), /UNAVAILABLE/);
+  status = 200; stock = 3;
+  await verifyLive(db, [v.id], transport);
+  assert.equal((await supply()).stock, 3);
+  status = 404;
+  await refreshSupply(db, first, transport);
+  assert.equal((await supply()).inStock, false);
+  t.mock.timers.reset();
+
+  const old = { providerId: first.providerId, status: "SUCCESS" as const, trigger: "SCHEDULE", startedAt: new Date(Date.now() - 2 * 86400000) };
+  const [quiet, notable] = await db.insert(schema.syncLogs).values([old, { ...old, priceChanges: 1 }]).returning();
+  await pruneSyncLogs(db);
+  const left = (await db.select().from(schema.syncLogs)).map(l => l.id);
+  assert.ok(!left.includes(quiet.id) && left.includes(notable.id));
+});
+
+test("the public stream opens without a session and releases its listener", async () => {
+  const abort = new AbortController();
+  const response = await app.request("/shop/catalog/stream", { signal: abort.signal });
+  assert.match(response.headers.get("content-type") ?? "", /text\/event-stream/);
+  const reader = response.body!.getReader();
+  assert.match(new TextDecoder().decode((await reader.read()).value), /event: ready/);
+  await reader.cancel();
+  abort.abort();
+});
+
 test("P3-001 strategies match the reference figures", () => {
   const rule = (pricingType: "PERCENTAGE" | "TARGET_MARGIN" | "NOMINAL" | "FIXED", markupValue: string, sellingPrice: string | null = null) => ({ pricingType, markupValue, sellingPrice });
   const markup = price(rule("PERCENTAGE", "20"), "5", "16500");
@@ -280,6 +374,47 @@ test("P3-003/004 rates expire, limits follow product over category over global, 
   await db.update(exchangeRates).set({ effectiveAt: new Date() }).where(eq(exchangeRates.id, fx.id));
   await db.update(productProviders).set({ approvedCost: "3" }).where(eq(productProviders.productVariantId, v.id));
   await assert.rejects(offer(db, v.id, 1), /COST_REVIEW/);
+});
+
+test("P3-003 automatic rate stores fresh values, falls back, holds jumps and can be switched off", async () => {
+  const now = Math.floor(Date.now() / 1000), json = (body: unknown, status = 200) => Response.json(body, { status });
+  const market = (sell: string | null, idr: number | null, at = now) => (async (url: string) => url.includes("indodax")
+    ? json({ ticker: { sell, server_time: at } }, sell ? 200 : 503) : json({ tether: { idr, last_updated_at: now } }, idr ? 200 : 429)) as unknown as typeof fetch;
+  const later = (minutes: number) => db.update(schema.heartbeats).set({ at: new Date(Date.now() - minutes * 60000) }).where(eq(schema.heartbeats.name, "rate"));
+  const latest = async () => (await db.select().from(exchangeRates).orderBy(desc(exchangeRates.effectiveAt), desc(exchangeRates.id)).limit(1))[0];
+  const kinds = async () => (await listAlerts(db)).map(a => a.kind);
+  const before = await latest();
+
+  assert.deepEqual(await fetchRate(market("16.6", 16600)), { source: "coingecko", rate: "16600" });
+  assert.deepEqual(await fetchRate(market("16700", 16600, now - 7200)), { source: "coingecko", rate: "16600" });
+  assert.equal(await refreshRate(db, market("16700", 1)), "OK");
+  assert.deepEqual([(await latest()).source, (await latest()).rate], ["indodax", "16700.0000000000"]);
+  assert.equal(await refreshRate(db, market("16800", 1)), "WAIT");
+  await later(60);
+  assert.equal(await refreshRate(db, market(null, 16650.5)), "OK");
+  assert.equal((await latest()).source, "coingecko");
+  await later(60);
+  assert.equal(await refreshRate(db, market("18000", 1)), "HELD");
+  assert.equal((await latest()).rate, "16650.5000000000");
+  assert.ok((await kinds()).includes("RATE_JUMP"));
+  await call("/admin/shop/rates", { rate: "17900" });
+  await later(5);
+  assert.equal(await refreshRate(db, market("18000", 1)), "OK");
+  assert.ok(!(await kinds()).includes("RATE_JUMP"));
+  await later(60);
+  assert.equal(await refreshRate(db, market(null, null)), "SOURCE_FAILED");
+  assert.equal((await latest()).rate, "18000.0000000000");
+  assert.ok((await kinds()).includes("RATE_SOURCE"));
+  const saved = await readSettings(db);
+  await saveSettings(db, admin.id, { version: saved.version, settings: { ...saved.settings, autoRate: false } });
+  await later(60);
+  assert.equal(await refreshRate(db, market("18100", 1)), "OFF");
+
+  const off = await readSettings(db);
+  await saveSettings(db, admin.id, { version: off.version, settings: saved.settings });
+  await db.delete(exchangeRates).where(sql`${exchangeRates.id} > ${before.id}`);
+  await db.delete(schema.heartbeats).where(eq(schema.heartbeats.name, "rate"));
+  await evaluateAlerts(db);
 });
 
 test("P3-005/P5-004 quote binds the bill, expires, and snapshots allocate exactly", async () => {
