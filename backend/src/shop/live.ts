@@ -14,7 +14,7 @@ import { followPrice, pruneSyncLogs } from "./sync.js";
 type Supply = Pick<typeof providerProducts.$inferSelect, "id" | "externalProductId" | "lastSyncAt">;
 const code = "prodseller";
 // Kuota ProdSeller 300 per 15 menit: 15 untuk daftar, 150 untuk detail, sisanya untuk checkout dan admin.
-const detailsPerRun = 10, reuseMs = 15_000, trustMs = 180_000;
+const detailsPerRun = 10, soldPerRun = 8, reuseMs = 15_000, trustMs = 180_000;
 const checked = new Map<number, number>();
 
 /** Jumlah stok hanya ada di endpoint detail. Harga ikut diperbarui dengan aturan yang sama seperti sinkronisasi. */
@@ -39,11 +39,15 @@ export async function refreshSupply(db: ShopDb, supply: Supply, transport: typeo
   });
 }
 
-/** Detail untuk produk yang sedang dijual, bergiliran dari yang paling lama tidak dicek. */
+/** Detail semua produk yang tersedia, bergiliran dari yang paling lama tidak dicek. Produk yang sedang dijual didahulukan. */
 export async function refreshDetails(db: ShopDb, transport: typeof fetch = fetch) {
-  const rows = await sellable(db, eq(providers.code, code), eq(providerProducts.inStock, true));
-  const due = [...new Map(rows.map(r => [r.supply.id, r.supply])).values()]
-    .sort((a, b) => (checked.get(a.id) ?? 0) - (checked.get(b.id) ?? 0)).slice(0, detailsPerRun);
+  const sold = new Set((await sellable(db, eq(providers.code, code), eq(providerProducts.inStock, true))).map(r => r.supply.id));
+  const rows = await db.select({ id: providerProducts.id, externalProductId: providerProducts.externalProductId, lastSyncAt: providerProducts.lastSyncAt }).from(providerProducts)
+    .innerJoin(providers, eq(providers.id, providerProducts.providerId))
+    .where(and(eq(providers.code, code), eq(providerProducts.isActive, true), isNull(providerProducts.deletedAt), eq(providerProducts.inStock, true)));
+  rows.sort((a, b) => (checked.get(a.id) ?? 0) - (checked.get(b.id) ?? 0) || a.id - b.id);
+  const first = rows.filter(r => sold.has(r.id)).slice(0, soldPerRun);
+  const due = [...first, ...rows.filter(r => !sold.has(r.id)).slice(0, detailsPerRun - first.length)];
   for (const supply of due) {
     try { await refreshSupply(db, supply, transport); }
     catch (error) {

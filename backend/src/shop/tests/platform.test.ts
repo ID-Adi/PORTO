@@ -258,14 +258,14 @@ test("live price and stock: polling, detail quantities, checkout verification an
   const transport = (async (url: string) => {
     calls.push(url.replace("https://prodseller.com/v1", ""));
     if (status !== 200) return new Response("", { status });
-    return Response.json(url.endsWith("/products") ? { products: [{ ...item("live-1"), inStock }, { ...item("live-2"), inStock }] } : { ...item("live-1"), stock });
+    return Response.json(url.endsWith("/products") ? { products: [{ ...item("live-1"), inStock }, { ...item("live-2"), inStock }] } : { ...item(url.split("/").at(-1)!), stock });
   }) as unknown as typeof fetch;
   await configureProdSeller(db, true);
   const lapse = () => db.update(providers).set({ nextSyncAt: null }).where(eq(providers.code, "prodseller"));
   const supply = async () => (await db.select().from(providerProducts).where(eq(providerProducts.externalProductId, "live-1")))[0];
   assert.equal(await pollSupplier(db, 1, transport), true);
   assert.equal(await pollSupplier(db, 1, transport), false);
-  assert.deepEqual(calls, ["/products"]);
+  assert.deepEqual(calls, ["/products", "/products/live-1", "/products/live-2"]);
 
   const v = await variantOf("mono"), first = await supply();
   const [link] = await db.insert(productProviders).values({ productVariantId: v.id, providerProductId: first.id, approvedCost: "5", isActive: true }).returning();
@@ -275,16 +275,18 @@ test("live price and stock: polling, detail quantities, checkout verification an
   await feed.check();
   assert.equal(events, 0);
 
-  // Hanya produk yang dijual dicek detailnya, dan daftar berikutnya tidak menghapus angka stoknya.
+  // Produk yang dijual dicek lebih dulu, lalu sisanya. Daftar berikutnya tidak menghapus angka stoknya.
   calls.length = 0;
+  stock = 9;
   await lapse();
   await pollSupplier(db, 1, transport);
-  assert.deepEqual(calls, ["/products", "/products/live-1"]);
-  assert.equal((await supply()).stock, 7);
+  assert.deepEqual(calls, ["/products", "/products/live-1", "/products/live-2"]);
+  assert.equal((await supply()).stock, 9);
+  assert.equal((await publicProduct(db, "mono")).stock, 9);
   await feed.check();
   assert.equal(events, 1);
   await synchronize(db, "prodseller", { getProducts: async () => [{ ...item("live-1"), price: "5", inStock: true }, { ...item("live-2"), price: "5", inStock: true }] });
-  assert.equal((await supply()).stock, 7);
+  assert.equal((await supply()).stock, 9);
 
   // Kenaikan harga wajar tercatat dan diikuti. Stok nol langsung menutup penjualan.
   price = 5.5; stock = 0;

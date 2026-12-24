@@ -40,13 +40,18 @@ type Offer = Awaited<ReturnType<typeof offers>>[number];
 // Daftar field eksplisit. Modal, margin, kurs, supplier dan alasan pemblokiran tidak pernah keluar dari sini.
 const publicVariant = ({ source: { variant, supply }, ...o }: Offer) => ({ id: variant.id, name: variant.name, description: variant.description, duration: variant.duration,
   license: variant.license, price: o.price, compareAt: variant.originalPrice && BigInt(variant.originalPrice) > BigInt(o.price) ? variant.originalPrice : null,
-  available: o.available, maxQuantity: o.maxQuantity, delivery: supply.deliveryType, requiresEmailActivation: supply.requiresEmailActivation });
+  available: o.available, stock: o.available ? supply.stock : 0, maxQuantity: o.maxQuantity, delivery: supply.deliveryType, requiresEmailActivation: supply.requiresEmailActivation });
+/** Jumlah unit yang bisa dibeli. null berarti supplier tidak menyebut angkanya. Sumber yang dipakai beberapa varian dihitung sekali. */
+function stockOf(list: Offer[]) {
+  const supplies = [...new Map(list.filter(o => o.available).map(o => [o.source.supply.id, o.source.supply.stock])).values()];
+  return supplies.some(s => s === null) ? null : supplies.reduce<number>((sum, s) => sum + s!, 0);
+}
 function card(list: Offer[]) {
   const sorted = [...list].sort((a, b) => a.source.variant.sortOrder - b.source.variant.sortOrder || a.source.variant.id - b.source.variant.id);
   const lowest = [...sorted].sort((a, b) => Number(b.available) - Number(a.available) || (BigInt(a.price) < BigInt(b.price) ? -1 : BigInt(a.price) > BigInt(b.price) ? 1 : 0))[0];
   const { product, category } = lowest.source, main = publicVariant(lowest);
   return { id: product.id, slug: product.slug, name: product.name, short: product.shortDescription, thumbnail: product.thumbnail, category: { slug: category.slug, name: category.name },
-    tags: product.tags, featured: product.isFeatured, price: main.price, compareAt: main.compareAt, available: list.some(o => o.available), variantCount: list.length,
+    tags: product.tags, featured: product.isFeatured, price: main.price, compareAt: main.compareAt, available: list.some(o => o.available), stock: stockOf(list), variantCount: list.length,
     // Varian tunggal tanpa email bisa langsung masuk keranjang dari kartu.
     quickVariantId: list.length === 1 && main.available ? main.id : null };
 }
@@ -59,7 +64,7 @@ function grouped(list: Offer[]) {
 /** Sidik harga dan stok semua yang dijual. Hanya dibandingkan di server, tidak pernah dikirim. */
 export async function catalogState(db: ShopDb) {
   const list = await offers(db, await sellable(db));
-  return list.map(o => [o.source.product.id, o.source.variant.id, o.price, o.source.variant.originalPrice, o.available, o.maxQuantity, o.source.product.visibility].join(":")).sort().join("|");
+  return list.map(o => [o.source.product.id, o.source.variant.id, o.price, o.source.variant.originalPrice, o.available, o.maxQuantity, o.source.supply.stock, o.source.product.visibility].join(":")).sort().join("|");
 }
 
 export async function publicCategories(db: ShopDb) {
