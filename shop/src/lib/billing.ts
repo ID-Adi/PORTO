@@ -1,14 +1,17 @@
 import { base } from "./shop-auth";
 
 export type Method = { id: number; name: string; category: string; expirationMinutes: number };
-export type Variant = { id: number; slug: string; name: string; variant: string; price: string; requiresEmailActivation: boolean };
-export type Preview = { subtotal: string; discount: string; customerFee: string; totalAmount: string };
+export type Preview = { subtotal: string; discount: string; customerFee: string; totalAmount: string; quoteId: string; expiresAt: string };
 export type Summary = { id: number; invoiceNumber: string; status: string; paymentStatus: string; total: string; createdAt: string };
+export type Unit = { id: number; unit: number; status: string; type: string; deliveredAt: string | null; maskedKey: string | null;
+  activationEmail: string | null; activationEta: string | null; hasInstructions: boolean };
+export type Secret = { deliveredKey: string | null; activationEmail: string | null; activationInstructions: unknown[] };
 export type Detail = Summary & {
   serverTime: string; subtotal: string; discount: string;
   refunds: { amount: string; status: string }[];
-  lines: { name: string; variant: string; quantity: number; subtotal: string; status: string;
-    deliveries: { deliveredKey: string | null; activationEmail: string | null; activationInstructions: unknown[] }[] }[];
+  support: string | null; timeline: { status: string; at: string }[];
+  lines: { id: number; name: string; variant: string; quantity: number; subtotal: string; status: string; slug: string;
+    delivered: number; refunded: number; guide: string | null; terms: string | null; deliveries: Unit[] }[];
   payment: { id: number; status: string; method: string; paymentMethodId: number; simulator: boolean;
     expiredAt: string; customerFee: string; totalAmount: string; paymentInstructions: string;
     qrCode: string | null; virtualAccountNumber: string | null } | null;
@@ -26,37 +29,33 @@ const errors: Record<string, string> = {
   INVALID_STATE: "Status pesanan berubah. Muat ulang halaman.",
   SIGNATURE: "Simulasi berhasil ditolak karena tanda tangan tidak valid.",
   GATEWAY_TIMEOUT: "Gateway belum merespons. Status akan diperiksa lagi.",
+  PRICE_CHANGED: "Harga berubah. Periksa total terbaru sebelum membayar.",
+  QUOTE_EXPIRED: "Total sudah kedaluwarsa. Kami menghitung ulang untukmu.",
+  QUOTE_INVALID: "Total perlu dihitung ulang sebelum membayar.",
   KEY_CONFLICT: "Permintaan ini sudah dipakai. Periksa daftar pesanan.",
 };
 export class NetworkFailure extends Error {}
-export async function api<T>(path: string, body?: object): Promise<T> {
-  if (!base) throw Error("Hubungkan backend Shop untuk mengakses pembayaran.");
+export class ApiError extends Error {
+  constructor(message: string, readonly code: string) { super(message); }
+}
+export async function api<T>(path: string, body?: object, method = body ? "POST" : "GET"): Promise<T> {
+  if (!base) throw Error("Layanan toko belum terhubung. Coba lagi nanti.");
   const url = new URL("/api/shop/" + path, base);
   if (url.protocol !== "https:" && url.hostname !== "localhost") throw Error("Gunakan koneksi HTTPS.");
   const res = await fetch(url, {
     credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
-    ...(body && { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
-  }).catch(() => { throw new NetworkFailure("Koneksi terputus. Cek pesanan sebelum mencoba lagi."); });
+    method, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  }).catch(() => { throw new NetworkFailure("Koneksi terputus. Periksa jaringan, lalu coba lagi."); });
   const data = await res.json().catch(() => null);
-  if (!res.ok || !data) throw Error(errors[data?.error] ?? "Permintaan gagal. Silakan coba lagi.");
+  if (!res.ok || !data) throw new ApiError(errors[data?.error] ?? "Permintaan gagal. Silakan coba lagi.", data?.error ?? "");
   return data;
-}
-export async function variantsForCart() {
-  const rows: Variant[] = [];
-  let cursor = 0;
-  do {
-    const page = await api<{ rows: Variant[]; after: number | null }>("variants?after=" + cursor);
-    rows.push(...page.rows);
-    cursor = page.after ?? 0;
-  } while (cursor);
-  return rows;
 }
 
 const states: Record<string,string> = {
   CREATED: "Menyiapkan invoice", PENDING: "Menunggu pembayaran", PAID: "Lunas", EXPIRED: "Kedaluwarsa",
   FAILED: "Gagal", CANCELLED: "Dibatalkan", PARTIALLY_REFUNDED: "Refund sebagian", REFUNDED: "Dana dikembalikan",
   WAITING_PAYMENT: "Menunggu pembayaran", PROCESSING: "Diproses", COMPLETED: "Selesai", PARTIALLY_COMPLETED: "Sebagian selesai",
-  MANUAL_REVIEW: "Ditinjau oleh PAWA", REVIEW: "Ditinjau oleh PAWA", APPROVED: "Disetujui", POLLING: "Menunggu aktivasi",
+  MANUAL_REVIEW: "Ditinjau oleh PAWA", REVIEW: "Ditinjau oleh PAWA", APPROVED: "Disetujui", REQUESTED: "Diajukan", REJECTED: "Ditolak", POLLING: "Menunggu aktivasi",
   WAITING: "Menunggu", READY: "Dalam antrean", CLAIMED: "Diproses", DELIVERED: "Terkirim",
 };
 export const label = (status: string) => states[status] ?? status;

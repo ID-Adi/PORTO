@@ -1,34 +1,19 @@
-import { test, expect } from "@playwright/test";
-import { categories, products, searchProducts, priceLabel } from "../src/data/products";
+import { expect, test } from "@playwright/test";
+import { parseIds, parseLines, readFilter, writeFilter } from "../src/lib/catalog";
 
-test("IDs are unique and each category has at least one product", () => {
-  expect(new Set(products.map(p => p.id)).size).toEqual(products.length);
-  for (const category of categories.slice(1)) {
-    const result = searchProducts(products, "", category, "Terpopuler");
-    expect(result.length).toBeGreaterThan(0);
-    expect(result.every(p => p.category === category)).toBe(true);
+test("filters survive the URL and unknown values fall back", () => {
+  const filter = { q: "ui kit & ikon", category: "ui-kit", sort: "price-asc", stock: true, saved: false } as const;
+  expect(readFilter(new URLSearchParams(writeFilter(filter)))).toEqual(filter);
+  expect(writeFilter({ q: "", category: "", sort: "featured", stock: false, saved: false })).toBe("");
+  expect(readFilter(new URLSearchParams("sort=toString&category=../x&stock=1"))).toEqual({ q: "", category: "", sort: "featured", stock: false, saved: false });
+});
+
+test("corrupt local storage never breaks the cart or wishlist", () => {
+  for (const raw of [null, "", "{", "null", "5", "{\"a\":1}"]) {
+    expect(parseLines(raw)).toEqual([]);
+    expect(parseIds(raw)).toEqual([]);
   }
-});
-
-test("search handles case, whitespace, formats and categories together", () => {
-  expect(searchProducts(products, " FiGMa  ", "UI Kit", "Terpopuler").map(p => p.id))
-    .toEqual(["forma", "line"]);
-  expect(searchProducts(products, "Figma", "E-book", "Terpopuler")).toHaveLength(0);
-  expect(searchProducts(products, "MONO", "Semua", "Terpopuler")[0].id).toBe("mono");
-});
-
-test("sort orders are stable and do not mutate the original collection", () => {
-  const original = [...products];
-  for (const [order, first] of [
-    ["Terpopuler", "mono"], ["Terbaru", "line"],
-    ["Harga terendah", "pixel"], ["Harga tertinggi", "launch"],
-  ] as const) {
-    expect(searchProducts(products, "", "Semua", order)[0].id).toBe(first);
-  }
-  expect(products).toEqual(original);
-});
-
-test("rupiah amounts and free products are displayed correctly", () => {
-  expect(priceLabel(0)).toBe("Gratis");
-  expect(priceLabel(129000 + 189000)).toBe("Rp318.000");
+  expect(parseLines(JSON.stringify([{ variantId: 3, quantity: 900, seenPrice: "x" }, { variantId: 3, quantity: 1 }, { variantId: "4" }, null, { variantId: 5, quantity: -2, seenPrice: "1000" }])))
+    .toEqual([{ variantId: 3, quantity: 100, seenPrice: null }, { variantId: 5, quantity: 1, seenPrice: "1000" }]);
+  expect(parseIds("[1,1,\"2\",0,7]")).toEqual([1, 7]);
 });

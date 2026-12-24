@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
-import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../../db/schema/index.js";
+import { testDatabase } from "./database.js";
 import { checkout, offer } from "../checkout.js";
-import { purchaseForOwner, workOnce } from "../fulfillment.js";
+import { purchaseForOwner, revealDelivery, workOnce } from "../fulfillment.js";
 import { orderMargin } from "../margin.js";
 import { MockPayment, verifyPayment } from "./legacy-receipts.js";
 import { requestBudget } from "../providers/budget.js";
@@ -18,8 +16,7 @@ import { synchronize } from "../sync.js";
 
 const { providers, providerProducts, variants, providerOrders, orderItems, orders, payments,
   deliveries, statusHistory, syncLogs, user, providerBudget } = schema;
-const pg = new PGlite();
-const db = drizzle(pg, { schema });
+const { db, migrate: applyMigrations, close } = await testDatabase();
 const customer = { id: "u1", email: "demo@example.org", name: "Demo" };
 const gateway = new MockPayment(db);
 const emails = ["alice@example.org", "bob@example.org"];
@@ -28,11 +25,11 @@ before(async () => {
   process.env.NODE_ENV = "test";
   process.env.SHOP_DEMO = "true";
   process.env.SHOP_ENCRYPTION_KEY = randomBytes(32).toString("hex");
-  await migrate(db, { migrationsFolder: "src/db/migrations" });
+  await applyMigrations("src/db/migrations");
   await db.insert(user).values(customer);
   await seedShop(db);
 });
-after(async () => { await pg.close(); });
+after(close);
 beforeEach(async () => {
   await db.execute(sql`truncate shop_orders, shop_payments, shop_order_items, shop_provider_orders,
     shop_order_deliveries, shop_order_status_history, shop_provider_budget cascade`);
@@ -51,18 +48,21 @@ async function start(activation = false) {
 const due = () => db.update(providerOrders).set({ nextRetryAt: new Date(0) });
 
 test("migration and seed are repeatable, sync keeps local edits and only retires missing rows after success", async () => {
-  await migrate(db, { migrationsFolder: "src/db/migrations" });
+  await applyMigrations("src/db/migrations");
   assert.equal((await db.select().from(variants)).length, 2);
   const [first] = await demoProvider.getProducts();
   await db.update(variants).set({ name: "Custom" });
   await assert.rejects(synchronize(db, "demo", { getProducts: async () => [first, first] }));
   assert.equal((await db.select().from(syncLogs).where(eq(syncLogs.status, "FAILED"))).length, 1);
-  assert.equal((await db.select().from(providerProducts).where(eq(providerProducts.isActive, true))).length, 2);
+  assert.equal((await db.select().from(providerProducts).where(eq(providerProducts.isActive, true))).length, 3);
   const result = await synchronize(db, "demo", { getProducts: async () => [{ ...first, id: "unknown" }] });
   assert.equal(result.createdProducts, 1);
   assert.equal((await db.select().from(providerProducts).where(eq(providerProducts.isActive, true))).length, 1);
   assert.deepEqual((await db.select().from(variants)).map(v => v.name), ["Custom", "Custom"]);
-  await synchronize(db, "demo", { getProducts: async () => [] });
+  // P2-006: respons kosong mempertahankan katalog terakhir kecuali admin mengonfirmasi.
+  await assert.rejects(synchronize(db, "demo", { getProducts: async () => [] }), /HTTP_206/);
+  assert.equal((await db.select().from(providerProducts).where(eq(providerProducts.isActive, true))).length, 1);
+  await synchronize(db, "demo", { getProducts: async () => [] }, { confirmMissing: true });
   assert.equal((await db.select().from(providerProducts).where(eq(providerProducts.isActive, true))).length, 0);
 });
 
@@ -97,14 +97,18 @@ test("paid activation polls with GET and stores encrypted units, owner only", as
   assert.equal(await workOnce(db, demoProvider), false);
   assert.equal(await purchaseForOwner(db, "other", invoice), null);
   const pending = await purchaseForOwner(db, customer.id, invoice);
-  assert.equal(pending?.lines[0].deliveries[0].deliveredKey, null);
+  assert.equal(pending?.lines[0].deliveries[0].maskedKey, null);
   await due();
   await workOnce(db, { ...demoProvider, createOrder: async () => { throw Error("double charge"); } });
   const owned = await purchaseForOwner(db, customer.id, invoice);
   assert.equal(owned?.status, "COMPLETED");
-  assert.deepEqual(owned.lines[0].deliveries.map(d => d.deliveredKey), ["DEMO-1", "DEMO-2"]);
+  assert.doesNotMatch(JSON.stringify(owned), /DEMO-\d|Simulasi aktivasi/);
+  const opened = [];
+  for (const d of owned.lines[0].deliveries) opened.push(await revealDelivery(db, customer, d.id, "owner"));
+  await assert.rejects(revealDelivery(db, { id: "other" }, owned.lines[0].deliveries[0].id, "owner"), /NOT_FOUND/);
+  assert.deepEqual(opened.map(d => d.deliveredKey), ["DEMO-1", "DEMO-2"]);
   assert.deepEqual(owned.lines[0].deliveries.map(d => d.activationEmail), emails);
-  assert.deepEqual(owned.lines[0].deliveries[1].activationInstructions, ["Simulasi aktivasi"]);
+  assert.deepEqual(opened[1].activationInstructions, ["Simulasi aktivasi"]);
   assert(!JSON.stringify(owned).includes("actualCost"));
   const rows = await db.select().from(deliveries);
   assert.equal(rows.length, 2);

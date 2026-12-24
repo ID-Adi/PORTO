@@ -42,8 +42,8 @@ pnpm --dir shop dev
 ```
 
 1. Buka [Shop lokal](http://localhost:3001). Buat akun melalui OTP di kotak SMTP uji atau masuk dengan akun pengujian.
-2. Tambahkan Mono ke keranjang. Buka checkout, pilih QRIS dan pakai voucher dummy `PAWA10`. Untuk satu unit seharga Rp129.000, diskon Rp10.000 dan biaya pelanggan Rp1.500 menghasilkan tagihan Rp120.500. Voucher berlaku pada subtotal minimal Rp50.000.
-3. Tekan **Bayar**. Di invoice pilih **Webhook ganda** lalu **Jalankan simulasi**. Buka Pesanan dan pastikan hanya satu lisensi diterima. Checkout hanya menghapus produk berbayar setelah invoice diterbitkan. Produk gratis tetap menggunakan simulasi lama secara terpisah.
+2. Buka Mono dan tambahkan ke keranjang. Buka checkout, pilih QRIS dan pakai voucher dummy `PAWA10`. Untuk satu unit seharga Rp129.000, diskon Rp10.000 dan biaya pelanggan Rp1.500 menghasilkan tagihan Rp120.500. Voucher berlaku pada subtotal minimal Rp50.000.
+3. Tekan **Bayar**. Di invoice pilih **Webhook ganda** lalu **Jalankan simulasi**. Buka Pesanan dan pastikan hanya satu lisensi diterima. Checkout hanya menghapus produk berbayar setelah invoice diterbitkan.
 4. Uji Launch untuk aktivasi email. Lengkapi satu alamat per unit. Worker memeriksa status aktivasi setiap 60 detik. Pengiriman tetap berjalan setelah logout.
 5. Ulangi dengan invoice baru untuk setiap skenario. Gunakan **Kedaluwarsa** atau **Pembayaran gagal** lalu **Coba bayar lagi** untuk membuat percobaan baru. Pembatalan eksplisit menutup pesanan. Refund penuh dapat disimulasikan setelah selesai atau masuk pemeriksaan manual.
 6. Buka `/orders` untuk riwayat dan `/orders/[invoiceNumber]` untuk hasil. `/payment/[invoiceNumber]/success` selalu membaca status server. Mengunjungi URL tersebut tidak melunasi invoice.
@@ -54,7 +54,7 @@ Shop kini perlu runtime Next.js karena nomor invoice dibuat saat checkout. Build
 
 ## ERD transaksi
 
-Migrasi `0028_shop_payments.sql` melanjutkan `0027_shop_reseller.sql`. Kolom relasi baru yang nullable menjaga data historis. Migrasi menandai penerimaan lama yang sudah PAID dan mengganti indeks unik PAID dengan satu `accepted=true` per pesanan. Semua penerimaan ganda tetap tersimpan.
+Migrasi `0028_shop_payments.sql` melanjutkan `0027_shop_reseller.sql`. Quote, alokasi refund, settlement dan jurnal ditambahkan `0030_shop_platform.sql` dan dijelaskan di [operasional](shop_operations.md). Kolom relasi baru yang nullable menjaga data historis. Migrasi menandai penerimaan lama yang sudah PAID dan mengganti indeks unik PAID dengan satu `accepted=true` per pesanan. Semua penerimaan ganda tetap tersimpan.
 
 ```mermaid
 erDiagram
@@ -118,7 +118,7 @@ Checkout memvalidasi 1–25 varian berbeda, 1–100 unit per varian, stok gabung
 | netAmount | amount dikurangi merchantFee |
 | Laba aktual | Pendapatan barang dikurangi refund penerimaan utama, modal aktual IDR dan merchantFee |
 
-Biaya ganjil pada SHARED memberi selisih Rp1 kepada bagian pelanggan. Batas metode diterapkan pada amount. Snapshot metode, rincian fee, nominal, masa berlaku, harga dan kurs disimpan saat penerbitan. Perubahan konfigurasi hanya memengaruhi percobaan baru. Persentase seed sepenuhnya ilustratif.
+Biaya ganjil pada SHARED memberi selisih Rp1 kepada bagian pelanggan. Batas metode diterapkan pada amount. Pratinjau checkout menyimpan quote dengan versi aturan harga. Invoice ditolak bila quote kedaluwarsa atau harga berubah, sampai pembeli menyetujui harga baru. Snapshot metode, rincian fee, nominal, masa berlaku, harga dan kurs disimpan saat penerbitan. Diskon dan biaya dialokasikan per item dengan jumlah yang tepat sama dengan total. Perubahan konfigurasi hanya memengaruhi percobaan baru. Persentase seed sepenuhnya ilustratif.
 
 ## Status dan pemulihan
 
@@ -127,17 +127,26 @@ Biaya ganjil pada SHARED memberi selisih Rp1 kepada bagian pelanggan. Batas meto
 - `WAITING_PAYMENT → PROCESSING → PARTIALLY_COMPLETED → COMPLETED`. Transisi antara dilewati jika semua barang selesai bersamaan. Perubahan pembayaran, order, riwayat, notifikasi dan aktivasi pekerjaan READY ada dalam satu transaksi. Penguncian order dan indeks unik mencegah dua pembayaran memicu pembelian ganda.
 - Penerimaan terlambat pada order belum lunas tetap PAID dan masuk MANUAL_REVIEW. Penerimaan kedua ditandai `DUPLICATE_PAYMENT`. Refund terhadap penerimaan kedua tidak membatalkan pesanan utama. Admin dapat melakukan rekonsiliasi lalu refund melalui API.
 - Jika stok, saldo atau pengiriman bermasalah, payment tetap PAID. Order yang tidak dapat diselesaikan masuk MANUAL_REVIEW. Admin menerima pemberitahuan. Periksa supplier sebelum refund. Pekerjaan berstatus CLAIMED atau POLLING perlu dipastikan hasilnya lebih dahulu.
-- `PAID → PARTIALLY_REFUNDED → REFUNDED`. Refund penuh dapat langsung menjadi REFUNDED. Dalam demo, POST admin menyetujui permintaan langsung. Worker mengubah APPROVED menjadi PROCESSING lalu COMPLETED setelah memeriksa kredit gateway. REQUESTED, REJECTED dan FAILED tersedia untuk proses persetujuan provider mendatang. Jumlah refund aktif dan selesai dikunci dan dibatasi sebesar total yang diterima pada percobaan tersebut.
+- `PAID → PARTIALLY_REFUNDED → REFUNDED`. Refund penuh dapat langsung menjadi REFUNDED. Permintaan masuk sebagai `REQUESTED` dan mencadangkan nominal. Admin berizin menyetujui atau menolak. Worker mengirim refund yang disetujui, lalu memeriksa kreditnya di gateway. Hasil yang tidak pasti ditahan tanpa pengiriman ulang dan diselesaikan lewat **Cek ulang**. Nominal dibatasi per pembayaran dan per unit. Unit yang direfund sebelum terkirim tidak dibeli.
 - Scheduler memeriksa antrean setiap 10 detik. Pembayaran pending diperiksa berkala dan pada tenggat. Status terminal yang belum lunas dicek kembali setiap 15 menit hingga 24 jam setelah tenggat. Webhook tetap dapat masuk sesudahnya. Browser hanya memuat ulang data dengan jeda 2,5 hingga 20 detik, lalu berhenti pada status terminal.
-- Pekerjaan supplier diklaim selama 90 detik dengan `FOR UPDATE SKIP LOCKED` dan token klaim. Jika hasil POST tidak diketahui, pakai kunci tersimpan yang sama. Sesudah mendapat ID eksternal, hanya gunakan GET. Hasil pengiriman terikat pada unit dan dienkripsi. Lebih lanjut di [desain reseller](shop_reseller.md).
+- Pekerjaan supplier diklaim selama 90 detik dengan `FOR UPDATE SKIP LOCKED` dan token klaim. Jika hasil POST tidak diketahui, pekerjaan masuk tinjauan tanpa pembelian kedua, kecuali adapter menjamin pengulangan aman seperti supplier demo. Sesudah mendapat ID eksternal, hanya gunakan GET. Hasil pengiriman terikat pada unit dan dienkripsi. Lebih lanjut di [desain reseller](shop_reseller.md).
 - Notifikasi invoice, lunas, kedaluwarsa, pemrosesan, selesai, refund diproses, refund selesai dan pemeriksaan memakai antrean database dengan kunci deduplikasi dan Message-ID tetap. Email hanya memuat petunjuk dan tautan halaman terautentikasi. SMTP tidak menjamin tepat satu pengiriman bila proses mati setelah server email menerima pesan dan sebelum penandaan lokal.
 
 ## API
 
-Gunakan sesi cookie Better Auth, origin Shop dan JSON untuk mutasi. Mayoritas daftar memakai `limit` (1–100, default 25) dan `offset`. Pelanggan hanya melihat transaksi dengan ID pemilik yang cocok. Rute admin memeriksa role admin atau akun bootstrap PORTO. Pembatasan laju per proses perlu dilengkapi limit bersama saat ada banyak replika.
+Gunakan sesi cookie Better Auth, origin Shop dan JSON untuk mutasi. Mayoritas daftar memakai `limit` (1–100, default 25) dan `offset`. Pelanggan hanya melihat transaksi dengan ID pemilik yang cocok. Rute admin memeriksa [izin staf](shop_admin.md#hak-akses). Pembatasan laju per proses perlu dilengkapi limit bersama saat ada banyak replika.
 
 | Metode dan rute | Keterangan |
 |---|---|
+| GET /api/shop/catalog/categories | Kategori publik, tanpa sesi |
+| GET /api/shop/catalog/products | Katalog publik dengan filter, urutan dan halaman |
+| GET /api/shop/catalog/products/:slug | Detail produk dan varian |
+| POST /api/shop/catalog/lookup | Kartu untuk wishlist tamu |
+| POST /api/shop/cart/validate | Harga dan stok terkini untuk keranjang tamu |
+| GET, PUT, POST /api/shop/cart, /cart/items, /cart/remove, /cart/merge | Keranjang akun |
+| GET, POST, DELETE /api/shop/wishlist | Wishlist akun |
+| POST /api/shop/deliveries/:id/reveal | Buka isi pengiriman milik sendiri, tercatat di audit |
+| GET /api/shop/health | Kesiapan database |
 | GET /api/shop/variants | Halaman hingga 100 varian, lanjutkan dengan after |
 | GET /api/shop/payment-methods | Metode aktif berdasarkan prioritas gateway dan urutan tampilan |
 | POST /api/shop/checkout/preview | Isi checkout tanpa idempotencyKey |
@@ -156,7 +165,9 @@ Gunakan sesi cookie Better Auth, origin Shop dan JSON untuk mutasi. Mayoritas da
 | PATCH /api/admin/shop/payment-methods/:id | isActive, feeType, feeFlat, feePercentage, feeBearer, minimumAmount, maximumAmount, expirationMinutes dan sortOrder |
 | POST /api/admin/shop/payments/:id/reconcile | Periksa ulang status dan catat aktor |
 | GET /api/admin/shop/refunds | Daftar refund |
-| POST /api/admin/shop/refunds | paymentId, idempotencyKey UUID, amount string IDR positif dan reason |
+| POST /api/admin/shop/refunds | paymentId, idempotencyKey UUID, amount string IDR positif, reason dan alokasi lines opsional |
+| POST /api/admin/shop/refunds/:id/decision | approve dan note |
+| POST /api/admin/shop/refunds/:id/recheck | note dan failIfMissing |
 | GET /api/admin/shop/payment-webhooks | Daftar event tersanitasi dan percobaan pemrosesan |
 
 Contoh isi checkout memakai ID ilustratif. Ganti keduanya dengan hasil GET dan buat UUID sekali untuk setiap aksi baru. Jangan kirim harga dari browser.
@@ -179,7 +190,7 @@ Mock menandatangani isi JSON asli dengan HMAC-SHA256 heksadesimal pada `X-Mock-S
 ## Mengganti mock setelah provider dipilih
 
 1. Periksa dokumentasi resmi provider yang dipilih, termasuk status API, satuan uang, metode, batas, kedaluwarsa, idempotensi, pembatalan, refund dan format signature. Jangan menggunakan algoritme mock untuk gateway lain.
-2. Implementasikan PaymentGateway di `backend/src/shop/billing/gateway.ts` melalui adapter terpisah. Penuhi delapan metode dan deklarasikan capabilities. Gunakan credentialReference yang dipetakan ke secret server. Jangan kirim rahasia, data kartu, PIN atau CVV ke browser atau log.
+2. Implementasikan PaymentGateway di `backend/src/shop/billing/gateway.ts` melalui adapter terpisah. Penuhi seluruh metode dan deklarasikan capabilities. Kapabilitas yang tidak ada ditolak, bukan ditiru. Gunakan credentialReference yang dipetakan ke secret server. Jangan kirim rahasia, data kartu, PIN atau CVV ke browser atau log.
 3. Daftarkan strategi di registry. Pisahkan kontrak event internal dari payload provider. Normalisasikan ID event, waktu dan referensi. Gunakan bytes asli sesuai kontrak resmi, petakan masa berlaku, status serta kredit refund. Perluas DTO dan tampilan untuk URL atau QR nyata dan verifikasi domain tujuan.
 4. Seed gateway sandbox terpisah dengan tarif dan metode yang disetujui. Uji kegagalan jaringan, callback berulang, transaksi bersamaan dan data PostgreSQL multi-koneksi. Uji pemrosesan ulang yang aman setelah restart. Rekonsiliasi semua percobaan lama meskipun metode sudah dinonaktifkan.
 5. Registrasi worker supplier nyata, pemetaan produk, kontrol margin, pemantauan, persetujuan refund dan aktivasi production merupakan pekerjaan terpisah. Jangan sekadar mematikan SHOP_DEMO untuk menerima transaksi. Saat ini kedua jalur live tertutup.

@@ -1,78 +1,97 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowUpRight, Bookmark, SearchX } from "lucide-react";
-import { products, searchProducts, type Category, type Product, type SortOrder } from "@/data/products";
-import { useCollection } from "@/hooks/use-collection";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { Bookmark, CloudOff, SearchX } from "lucide-react";
+import { useShop } from "@/context/shop";
+import { catalog, readFilter, writeFilter, type Card, type Category, type Filter } from "@/lib/catalog";
 import { CatalogFilters } from "./catalog/catalog-filters";
-import { ProductCard } from "./catalog/product-card";
+import { CardSkeletons, gridStyle, ProductCard } from "./catalog/product-card";
 import { SearchHero } from "./catalog/search-hero";
-import { ShopDialog, type Panel } from "./shop-dialog";
-import { ShopHeader } from "./shop-header";
+import { ShopShell } from "./shop-shell";
 import { Button } from "./ui/button";
 
+type Result = { key: string; rows: Card[]; total: number; next: number | null; error?: string };
+
+function Notice({ icon: Icon, title, text, action, onAction }: { icon: typeof Bookmark; title: string; text: string; action: string; onAction: () => void }) {
+  return <section className="flex flex-col items-center gap-3.5 px-4 pt-[42px] pb-[72px] text-center">
+    <Icon className="size-[38px] stroke-[1.4]" /><h2 className="text-[18px]">{title}</h2>
+    <p className="max-w-[46ch] leading-[1.6] text-muted">{text}</p><Button onClick={onAction}>{action}</Button>
+  </section>;
+}
+
+/** URL dibaca langsung, bukan dari render terakhir, supaya dua perubahan beruntun tidak saling menimpa. */
+function navigate(patch: Partial<Filter>) {
+  const query = writeFilter({ ...readFilter(new URLSearchParams(window.location.search)), ...patch });
+  window.history.replaceState(null, "", query ? "/?" + query : "/");
+}
+
 export function Storefront() {
-  const [category, setCategory] = useState<Category>("Semua");
-  const [sort, setSort] = useState<SortOrder>("Terpopuler");
-  const [query, setQuery] = useState("");
-  const [savedOnly, setSavedOnly] = useState(false);
-  const [panel, setPanel] = useState<Panel>(null);
-  const saved = useCollection("pawa-shop-saved");
-  const cart = useCollection("pawa-shop-cart");
-  const results = searchProducts(savedOnly ? saved.items : products, query, category, sort);
-  const emptySaved = savedOnly && !saved.items.length;
-  const EmptyIcon = emptySaved ? Bookmark : SearchX;
+  const router = useRouter(), params = useSearchParams();
+  const filter = readFilter(new URLSearchParams(params));
+  const shop = useShop();
+  const key = writeFilter({ ...filter, saved: false });
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [result, setResult] = useState<Result>();
+  const [draft, setDraft] = useState({ url: filter.q, text: filter.q });
+  const [attempt, retry] = useState(0);
+  const [more, setMore] = useState<"" | "busy" | string>("");
+  // URL yang berubah lewat tombol kembali mengganti teks pencarian.
+  if (draft.url !== filter.q) setDraft({ url: filter.q, text: filter.q });
 
-  function reset(onlySaved: boolean) {
-    setSavedOnly(onlySaved);
-    setQuery("");
-    setCategory("Semua");
-    setSort("Terpopuler");
-    window.scrollTo({ top: 0 });
+  const reset = () => navigate({ q: "", category: "", sort: "featured", stock: false });
+
+  useEffect(() => { catalog.categories().then(setCategories).catch(() => { /* Kegagalan katalog tampil di daftar produk. */ }); }, [attempt]);
+  useEffect(() => {
+    if (draft.text === draft.url) return;
+    const timer = setTimeout(() => navigate({ q: draft.text.trim() }), 300);
+    return () => clearTimeout(timer);
+  }, [draft]);
+  useEffect(() => {
+    let active = true;
+    catalog.products(readFilter(new URLSearchParams(key)), 0).then(page => { if (active) setResult({ key, ...page }); })
+      .catch(e => { if (active) setResult({ key, rows: [], total: 0, next: null, error: e.message }); });
+    return () => { active = false; };
+  }, [key, attempt]);
+
+  async function loadMore() {
+    if (!result || result.next === null) return;
+    setMore("busy");
+    try {
+      const page = await catalog.products(filter, result.next);
+      setResult(now => now?.key === key ? { ...now, ...page, rows: [...now.rows, ...page.rows.filter(r => !now.rows.some(p => p.id === r.id))] } : now);
+      setMore("");
+    } catch (e) { setMore((e as Error).message); }
   }
 
-  function add(product: Product) {
-    if (!cart.ids.includes(product.id)) cart.toggle(product.id);
-    setPanel({ view: "cart" });
-  }
+  const wishes = shop.wishes;
+  const gone = wishes?.filter(w => "unavailable" in w) ?? [];
+  const word = draft.text.trim().toLocaleLowerCase("id");
+  const saved = wishes?.filter((w): w is Card => !("unavailable" in w) && w.name.toLocaleLowerCase("id").includes(word));
+  const loading = filter.saved ? !wishes && !shop.error : result?.key !== key;
+  const rows = filter.saved ? saved ?? [] : result?.rows ?? [];
+  const failure = filter.saved ? (!wishes ? shop.error : "") : result?.error;
 
   return (
-    <div className="mx-auto min-h-screen w-[calc(100%-16px)] max-w-[1136px] border-x border-line md:w-[calc(100%-24px)] xl:w-[calc(100%-48px)]">
-      <ShopHeader savedOnly={savedOnly} savedCount={saved.ids.length} cartCount={cart.ids.length}
-        onNavigate={reset} onCart={() => setPanel({ view: "cart" })} />
-      <main>
-        <SearchHero savedOnly={savedOnly} query={query} onChange={setQuery} dialogOpen={!!panel} />
-        <div aria-hidden className="hatch screen-line h-2.5 md:h-3.5" />
-        <CatalogFilters category={category} onCategory={setCategory} sort={sort} onSort={setSort} />
-        <p aria-live="polite" className="sr-only">{results.length} produk ditemukan</p>
-        <section className="grid grid-cols-2 gap-2.5 p-gutter sm:gap-4 xl:gap-x-5 xl:gap-y-6" aria-label="Daftar produk">
-          {results.map(product => (
-            <ProductCard
-              key={product.id} product={product}
-              saved={saved.ids.includes(product.id)} inCart={cart.ids.includes(product.id)}
-              onSave={() => saved.toggle(product.id)}
-              onView={() => setPanel({ view: "product", product })}
-              onAdd={() => add(product)}
-            />
-          ))}
-        </section>
-        {!results.length && (
-          <section className="flex flex-col items-center gap-3.5 px-4 pt-[42px] pb-[72px] text-center">
-            <EmptyIcon className="size-[38px] stroke-[1.4]" />
-            <h2 className="text-[18px]">{emptySaved ? "Belum ada produk tersimpan" : "Produk tidak ditemukan"}</h2>
-            <p className="leading-[1.6] text-muted">
-              {emptySaved ? "Gunakan ikon penanda di kartu produk untuk menyimpannya." : "Coba kata kunci lain atau pilih kategori berbeda."}
-            </p>
-            <Button onClick={() => reset(savedOnly && !emptySaved)}>{emptySaved ? "Jelajahi katalog" : "Hapus filter"}</Button>
-          </section>
-        )}
-      </main>
-
-      <footer className="screen-line flex items-center justify-between border-t border-line p-gutter font-mono text-xs font-[450] text-muted">
-        <span>© 2026 PAWA Shop</span>
-        <a className="hover:text-ink" target="_blank" rel="noreferrer" href="https://pawa.my.id">pawa.my.id <ArrowUpRight /></a>
-      </footer>
-      {panel && <ShopDialog panel={panel} setPanel={setPanel} cart={cart} add={add} />}
-    </div>
+    <ShopShell savedOnly={filter.saved}>
+      <SearchHero savedOnly={filter.saved} query={draft.text} onChange={text => setDraft({ ...draft, text })} dialogOpen={shop.open} signedIn={!!shop.session.user} />
+      <div aria-hidden className="hatch screen-line h-2.5 md:h-3.5" />
+      {!filter.saved && <CatalogFilters categories={categories} filter={filter} onChange={navigate} />}
+      <p aria-live="polite" className="sr-only">{loading ? "Memuat produk" : `${filter.saved ? rows.length : result?.total ?? 0} produk ditemukan`}</p>
+      {loading ? <CardSkeletons /> : failure ? (
+        <Notice icon={CloudOff} title="Katalog belum bisa dimuat" text={failure} action="Coba lagi" onAction={() => { retry(n => n + 1); void shop.refresh(); }} />
+      ) : <>
+        {!!rows.length && <section className={gridStyle} aria-label="Daftar produk">{rows.map((p, i) => <ProductCard key={p.id} product={p} priority={i < 2} />)}</section>}
+        {filter.saved && gone.map(w => <p key={w.id} className="mx-gutter mb-2 flex items-center justify-between gap-3 border border-line p-3 text-muted">
+          Produk tersimpan tidak lagi dijual. <button className="font-medium underline" onClick={() => void shop.toggleWish(w.id)}>Hapus</button></p>)}
+        {!rows.length && !gone.length && (filter.saved && !word
+          ? <Notice icon={Bookmark} title="Belum ada produk tersimpan" text="Gunakan ikon penanda di kartu produk untuk menyimpannya." action="Jelajahi katalog" onAction={() => router.replace("/")} />
+          : <Notice icon={SearchX} title="Produk tidak ditemukan" text="Coba kata kunci lain atau pilih kategori berbeda." action="Hapus filter" onAction={reset} />)}
+        {!filter.saved && result && result.next !== null && <div className="px-gutter pb-8 text-center">
+          <Button variant="outline" disabled={more === "busy"} onClick={() => void loadMore()}>{more === "busy" ? "Memuat…" : `Muat lagi (${result.total - rows.length})`}</Button>
+          {more && more !== "busy" && <p role="alert" className="mt-2">{more}</p>}
+        </div>}
+      </>}
+    </ShopShell>
   );
 }

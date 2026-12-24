@@ -39,6 +39,8 @@ export type SupplierProduct = z.infer<typeof productDto>;
 export type SupplierOrder = z.infer<typeof orderDto>;
 export type Purchase = z.infer<typeof purchaseDto>;
 export interface DigitalProductProvider {
+  // true hanya bila kontrak menjamin POST dengan kunci dan isi sama tidak membeli dua kali, tanpa batas waktu tersembunyi.
+  readonly replaySafe: boolean;
   getProducts(): Promise<SupplierProduct[]>;
   getProductById(id: string): Promise<SupplierProduct>;
   getBalance(): Promise<z.infer<typeof balanceDto>>;
@@ -52,12 +54,16 @@ export function purchaseBody(input: Purchase) {
 }
 
 export class ProviderError extends Error {
-  constructor(readonly code: "INVALID" | "NETWORK" | "DISABLED" | "HTTP",
+  constructor(readonly code: "INVALID" | "NETWORK" | "DISABLED" | "HTTP" | "CIRCUIT" | "MAPPING" | "PRICE" | "MARGIN" | "MODE" | "UNCERTAIN",
     readonly status = 0, readonly waitMs = 0) {
     super(`SUPPLIER_${code}_${status}`);
   }
   get retryable() {
-    return this.code === "NETWORK" || this.status === 429 || this.status >= 500;
+    return this.code === "NETWORK" || this.code === "CIRCUIT" || this.status === 429 || this.status >= 500;
+  }
+  /** Supplier mungkin sudah menerima POST. Respons 4xx adalah penolakan pasti. */
+  get ambiguous() {
+    return this.code === "NETWORK" || this.code === "INVALID" || this.status >= 500;
   }
 }
 export { externalId };

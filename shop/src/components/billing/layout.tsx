@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { ArrowLeft, ReceiptText } from "lucide-react";
 import { createContext, useContext, type ReactNode } from "react";
-import { useShopSession } from "@/hooks/use-shop-session";
+import { useShop } from "@/context/shop";
 import { SessionButton } from "../account/account-button";
 
 export const panel = "min-w-0 border border-line bg-paper p-4 sm:p-6";
@@ -14,7 +14,7 @@ const Email = createContext("");
 export const useEmail = () => useContext(Email);
 
 export function BillingLayout({ title, children }: { title: string; children: ReactNode }) {
-  const session = useShopSession();
+  const { session } = useShop();
   const { user } = session;
   return (
     <div className="mx-auto min-h-screen max-w-[1080px] border-x border-line">

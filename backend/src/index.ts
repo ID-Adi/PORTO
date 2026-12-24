@@ -8,6 +8,7 @@ import { auth } from "./auth/index.js";
 import { db } from "./db/index.js";
 import { createShopAuthRoutes } from "./shop/auth-routes.js";
 import { billingRoutes } from "./shop/billing/routes.js";
+import { assertShopConfig } from "./shop/config.js";
 import { startToolRetentionSweeper } from "./lib/tool-retention.js";
 import { canvasAgentStreamRoute } from "./routes/canvas-agent-stream.js";
 import { mcpRoute } from "./routes/mcp.js";
@@ -17,6 +18,9 @@ import { toolsConvertRoute } from "./routes/tools-convert.js";
 import { uploadRoute } from "./routes/upload.js";
 import { createTRPCContext } from "./trpc/init.js";
 import { appRouter } from "./trpc/routers/_app.js";
+
+// Konfigurasi toko yang tidak aman menghentikan proses sebelum menerima request.
+assertShopConfig();
 
 const app = new Hono();
 
@@ -46,6 +50,8 @@ app.use(
       "Pragma",
     ],
     allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    // Nama berkas ekspor dan ID korelasi dibaca panel admin lintas origin.
+    exposeHeaders: ["Content-Disposition", "X-Correlation-Id"],
   }),
 );
 

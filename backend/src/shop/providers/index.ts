@@ -2,10 +2,14 @@ import type { ShopDb } from "../database.js";
 import { requestBudget } from "./budget.js";
 import { ProviderError, type DigitalProductProvider } from "./contract.js";
 import { demoProvider } from "./demo.js";
-import { ProdSellerProvider } from "./prodseller.js";
+import { shopConfig } from "../config.js";
+import { Circuit, ProdSellerProvider } from "./prodseller.js";
+
+const circuit = new Circuit();
+export const supplierCircuitOpen = () => circuit.open;
 
 export function demoEnabled() {
-  return (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test") && process.env.SHOP_DEMO === "true";
+  return shopConfig().demo;
 }
 
 // The live credential can only be used against the pinned ProdSeller origin.
@@ -18,6 +22,8 @@ export function catalogClient(db: ShopDb, code: string): Pick<DigitalProductProv
 }
 
 export function prodSellerReader(db: ShopDb, transport: typeof fetch = fetch) {
-  const provider = new ProdSellerProvider(process.env.PRODSELLER_API_KEY?.trim() ?? "", requestBudget(db), transport);
+  if (!shopConfig().env.SHOP_ALLOW_SUPPLIER_READ) throw new ProviderError("DISABLED");
+  const provider = new ProdSellerProvider(process.env.PRODSELLER_API_KEY?.trim() ?? "", requestBudget(db), transport,
+    transport === fetch ? { retries: 2, circuit } : {});
   return { getProducts: () => provider.getProducts(), getBalance: () => provider.getBalance() };
 }

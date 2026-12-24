@@ -1,12 +1,7 @@
 import { CircleUserRound, X } from "lucide-react";
 import { Dialog } from "radix-ui";
-import { useShopSession } from "@/hooks/use-shop-session";
+import type { useShopSession } from "@/hooks/use-shop-session";
 import { AccountForm } from "./account-form";
-
-export function AccountButton() {
-  const session = useShopSession();
-  return <SessionButton session={session} />;
-}
 
 export function SessionButton({ session }: { session: ReturnType<typeof useShopSession> }) {
   const { user, update } = session;

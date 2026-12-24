@@ -3,11 +3,8 @@ import { z } from "zod";
 import { financialAudit, orders, orderItems, orderStatus, payments, providerOrders, refunds,
   statusHistory, shopProducts, variants, methods, exchangeRates, providers } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
-import { offer } from "../checkout.js";
+import { isBlocked, offer } from "../checkout.js";
 import { decimal } from "../pricing.js";
-import { demoEnabled } from "../providers/index.js";
-import { demoProvider } from "../providers/demo.js";
-import { synchronize } from "../sync.js";
 
 export const queryDto = z.object({ q: z.string().trim().max(120).default(""), status: z.enum(orderStatus.enumValues).optional(),
   offset: z.coerce.number().int().min(0).max(1000000).default(0) });
@@ -27,22 +24,27 @@ export async function orderList(db: ShopDb, input: z.infer<typeof queryDto>) {
 export async function detail(db: ShopDb, orderId: number) {
   const [order] = await db.select({ invoice: orders.invoiceNumber, email: orders.customerEmail, status: orders.status,
     subtotal: orders.subtotal, discount: orders.discount, total: orders.grandTotal, payment: orders.paymentStatus,
-    merchantFee: orders.paymentFee, customerFee: orders.customerFee }).from(orders).where(eq(orders.id,orderId));
+    merchantFee: orders.paymentFee, customerFee: orders.customerFee, origin: orders.origin,
+    correlationId: orders.correlationId, paidAt: orders.paidAt, completedAt: orders.completedAt }).from(orders).where(eq(orders.id,orderId));
   if (!order) throw Error("NOT_FOUND");
   const lines = await db.select({ id: orderItems.id, name: orderItems.productName, sku: orderItems.sku, qty: orderItems.quantity,
     estimated: orderItems.estimatedCost, actual: orderItems.actualCost, status: orderItems.status, reason: providerOrders.lastError,
-    provider: providers.name, reference: providerOrders.externalOrderId })
+    provider: providers.name, reference: providerOrders.externalOrderId, discountShare: orderItems.discountShare, feeShare: orderItems.feeShare, subtotal: orderItems.subtotal,
+    snapshot: orderItems.pricingSnapshot, purchaseStartedAt: providerOrders.purchaseStartedAt, attempts: providerOrders.retryCount,
+    units: sql<{ id: number; unit: number; status: string; deliveredAt: string | null }[]>`coalesce((select json_agg(json_build_object('id', d.id, 'unit', d.unit_index + 1, 'status', d.status, 'deliveredAt', d.delivered_at) order by d.unit_index)
+      from shop_order_deliveries d where d.provider_order_id = shop_provider_orders.id), '[]'::json)`,
+    refunded: sql<number>`coalesce((select sum(l.quantity) from shop_refund_lines l join shop_refunds r on r.id = l.refund_id where l.order_item_id = shop_order_items.id and r.status not in ('REJECTED','FAILED')), 0)::int` })
     .from(orderItems).innerJoin(providerOrders,eq(orderItems.id,providerOrders.orderItemId))
     .innerJoin(providers,eq(providers.id,providerOrders.providerId)).where(eq(orderItems.orderId,orderId));
   const attempts = await db.select({ id: payments.id, method: payments.paymentMethod, total: payments.totalAmount,
     status: payments.status, reason: payments.reviewReason, accepted: payments.accepted, external: payments.externalPaymentId,
     at: payments.createdAt }).from(payments).where(eq(payments.orderId,orderId)).orderBy(desc(payments.id));
   const credits = await db.select({ id: refunds.id, paymentId: refunds.paymentId, amount: refunds.amount, reason: refunds.reason,
-    status: refunds.status }).from(refunds).where(eq(refunds.orderId,orderId)).orderBy(desc(refunds.id));
-  const history = await db.select({ at: statusHistory.createdAt, status: statusHistory.currentStatus })
+    status: refunds.status, reviewReason: refunds.reviewReason, requestedBy: refunds.requestedBy }).from(refunds).where(eq(refunds.orderId,orderId)).orderBy(desc(refunds.id));
+  const history = await db.select({ at: statusHistory.createdAt, status: statusHistory.currentStatus, actor: statusHistory.actor, note: statusHistory.description })
     .from(statusHistory).where(eq(statusHistory.orderId,orderId)).orderBy(desc(statusHistory.id));
   return { order, lines, credits, history, attempts: attempts.map(p => {
-    const reserved = credits.filter(r => r.paymentId === p.id && r.status !== "REJECTED")
+    const reserved = credits.filter(r => r.paymentId === p.id && !["REJECTED","FAILED"].includes(r.status))
       .reduce((sum,r) => sum + BigInt(r.amount), BigInt(0));
     return { ...p, remaining: (BigInt(p.total ?? 0) - reserved).toString() };
   }) };
@@ -57,15 +59,16 @@ export async function inventory(db: ShopDb, q: string, offset: number) {
     .orderBy(variants.id).offset(offset).limit(16);
   const items = [];
   for (const row of rows.slice(0,15)) {
-    let source = null;
+    let source = null, blocked: string | null = null;
     try {
       const item = await offer(db,row.id,1);
       source = { price: item.unitPrice, stock: item.supply.stock, cost: item.estimatedCost, estimated: item.estimatedProfit,
         provider: item.provider.name, currency: item.provider.currency, unit: item.supply.price };
     } catch (e) {
-      if (!(e instanceof Error) || !["UNAVAILABLE","RATE_REQUIRED"].includes(e.message)) throw e;
+      if (!isBlocked(e)) throw e;
+      blocked = e.message;
     }
-    items.push({ ...row, source });
+    items.push({ ...row, source, blocked });
   }
   return { rows: items, more: rows.length > 15 };
 }
@@ -89,9 +92,4 @@ export async function saveRate(db: ShopDb, actor: string, rate: string) {
     return { id:row.id };
   });
 }
-export async function syncDemo(db: ShopDb) {
-  if (!demoEnabled()) throw Error("DISABLED");
-  return synchronize(db,"demo",demoProvider);
-}
-
 export type AdminMethods = (typeof methods.$inferSelect)[];

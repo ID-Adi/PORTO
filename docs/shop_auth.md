@@ -11,7 +11,7 @@ Shop menggunakan database dan sesi Better Auth milik PORTO. Akun pelanggan baru 
 
 ## Produksi
 
-Tetapkan `NEXT_PUBLIC_BACKEND_URL` ke origin HTTPS API PORTO sebelum build Next.js. Gunakan domain API satu situs dengan [Shop](https://shop.pawa.my.id). Sesuaikan `BETTER_AUTH_URL` pada server dan jalankan dengan `NODE_ENV=production`. Tanpa URL API, build produksi hanya melayani katalog demo. Cookie khusus host API cukup untuk permintaan Shop yang memakai kredensial. Pertahankan konfigurasi domain cookie yang sudah diperlukan PORTO.
+Tetapkan `NEXT_PUBLIC_BACKEND_URL` ke origin HTTPS API PORTO sebelum build Next.js. Gunakan domain API satu situs dengan [Shop](https://shop.pawa.my.id). Sesuaikan `BETTER_AUTH_URL` pada server dan jalankan dengan `NODE_ENV=production`. Tanpa URL API, toko menampilkan galat dan tidak memakai data contoh. Cookie khusus host API cukup untuk permintaan Shop yang memakai kredensial. Pertahankan konfigurasi domain cookie yang sudah diperlukan PORTO.
 
 ## Alur akun
 
@@ -29,7 +29,7 @@ Semua rute berikut berada di `/api/shop/auth`. Permintaan POST menggunakan JSON 
 
 Kode enam digit berlaku sepuluh menit dan disimpan sebagai HMAC. Permintaan ulang memiliki jeda satu menit. Kode terakhir hangus setelah lima percobaan salah atau satu penggunaan berhasil. Batas tiga pengiriman per lima menit per alamat atau akun dan batas total 60 email per menit berlaku per proses API. Untuk beberapa replika, gunakan juga pembatasan bersama di gateway.
 
-React menyimpan profil di memori. Kata sandi dan kode hanya ada di formulir selama alur berlangsung. Web Storage digunakan untuk tema, penanda produk dan keranjang. Cookie sesi mengikuti kebijakan Better Auth PORTO. Endpoint HTTP Better Auth bersama untuk sign-up/email, change-password dan set-password dinonaktifkan agar verifikasi wajib. Seed admin masih dapat menggunakan API internal.
+React menyimpan profil di memori. Kata sandi dan kode hanya ada di formulir selama alur berlangsung. Web Storage digunakan untuk tema serta keranjang dan wishlist tamu. Keduanya digabungkan ke akun satu kali saat login, lalu salinan lokal dihapus. Cookie sesi mengikuti kebijakan Better Auth PORTO. Endpoint HTTP Better Auth bersama untuk sign-up/email, change-password dan set-password dinonaktifkan agar verifikasi wajib. Seed admin masih dapat menggunakan API internal.
 
 ## Pengujian
 

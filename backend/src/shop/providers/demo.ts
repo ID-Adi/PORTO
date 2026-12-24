@@ -3,12 +3,13 @@ import Decimal from "decimal.js-light";
 
 // Only deterministic fixtures. No network or supplier credentials.
 export const demoProvider: DigitalProductProvider = {
+  replaySafe: true,
   async getProducts() {
-    return ["demo-key", "demo-email"].map((id, index) => ({
-      id, name: index ? "Demo activation" : "Demo license", price: "5", publicPrice: "6",
-      stock: index ? null : 50, inStock: true, sold: 0,
-      delivery: { type: index ? "custom" : "instant" }, requiresEmailActivation: Boolean(index),
-    }));
+    return [["demo-key", "Demo license", "5"], ["demo-email", "Demo activation", "5"], ["demo-lite", "Demo aset ringan", "1.5"]].map(([id, name, price]) => {
+      const email = id === "demo-email";
+      return { id, name, price, publicPrice: "6", stock: email ? null : 50, inStock: true, sold: 0,
+        delivery: { type: email ? "custom" : "instant" }, requiresEmailActivation: email };
+    });
   },
   async getProductById(id) {
     const result = (await this.getProducts()).find(p => p.id === id);
@@ -24,7 +25,7 @@ export const demoProvider: DigitalProductProvider = {
     if (!input.requiresEmailActivation) return this.getOrderStatus(id);
     return {
       orderId: id, status: "paid", quantity: input.quantity, product,
-      amount: new Decimal("5").times(input.quantity).toFixed(2), activation: { emails: input.emails, eta: "Demo" },
+      amount: new Decimal(product.price).times(input.quantity).toFixed(2), activation: { emails: input.emails, eta: "Demo" },
       activationInstructions: ["Simulasi aktivasi"],
     };
   },
@@ -32,8 +33,9 @@ export const demoProvider: DigitalProductProvider = {
   async getOrderStatus(orderId): Promise<SupplierOrder> {
     const [id, units] = orderId.split(":");
     const quantity = Number(units);
-    return { orderId, status: "delivered", product: await this.getProductById(id), quantity,
-      amount: new Decimal("5").times(quantity).toFixed(2),
+    const product = await this.getProductById(id);
+    return { orderId, status: "delivered", product, quantity,
+      amount: new Decimal(product.price).times(quantity).toFixed(2),
       deliveredKeys: Array.from({ length: quantity }, (_, i) => `DEMO-${i + 1}`) };
   },
 };

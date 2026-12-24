@@ -5,6 +5,7 @@ import type { ShopDb } from "../database.js";
 import { initialize } from "./checkout.js";
 import { gateway, type Payment } from "./gateway.js";
 import { notify } from "./notices.js";
+import { postPayment } from "../journal.js";
 
 export async function reconcile(db: ShopDb, attempt: Payment, source: string, cancel = false) {
   const p = await initialize(db, attempt);
@@ -48,6 +49,7 @@ export async function reconcile(db: ShopDb, attempt: Payment, source: string, ca
       nextCheckAt: paid ? null : lateCheck,
     }).where(eq(payments.id, current.id)).returning();
     await tx.insert(paymentHistory).values({ paymentId: p.id, previousStatus: current.status, currentStatus: next, source, description: reviewReason });
+    if (paid) await postPayment(tx, updated, order);
     if (reviewReason) await notify(tx, order.id, "ADMIN", p.id);
     if (order.paidAt || (!paid && last.id !== p.id)) return updated;
     const status = next === "PAID" ? (late ? "MANUAL_REVIEW" : "PROCESSING") : next;

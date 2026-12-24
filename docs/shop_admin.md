@@ -1,64 +1,118 @@
-# Admin PAWA Shop dan laporan keuangan
+# Admin PAWA Shop
 
-Buka menu **PAWA Shop** di admin PORTO atau gunakan [admin lokal](http://localhost:3000/admin/shop). Admin menggunakan aplikasi PORTO di folder `frontend`. Pembeli tetap memakai aplikasi `shop` di port 3001. Semua data administratif dibaca melalui API backend dengan sesi Better Auth dan pemeriksaan admin server.
+Panel berada di [`/admin/shop`](http://localhost:3000/admin/shop) pada aplikasi `frontend`. Semua angka berasal dari API backend. Arsitektur, upgrade dan pemulihan ada di [operasional Shop](shop_operations.md).
 
 ## Persiapan
 
-1. Gunakan database pengembangan. Ikuti [konfigurasi akun](shop_auth.md) dan [konfigurasi pembayaran demo](shop_payments.md). Jangan isi API key supplier untuk simulasi. Gunakan `NODE_ENV=development`, `SHOP_DEMO=true` dan kredensial mock khusus pengembangan di backend.
-2. Dari root PORTO, jalankan `pnpm --dir backend db:migrate` untuk memasang migrasi hingga 0029. Untuk database demo jalankan `pnpm --dir backend db:seed:shop`. Seed membuat katalog dan metode pembayaran. Dashboard baru akan kosong sampai ada transaksi.
-3. Gunakan admin PORTO yang sudah tersedia. Untuk lingkungan pengembangan baru, atur ADMIN_EMAIL dan ADMIN_PASSWORD backend dan jalankan `pnpm --dir backend db:seed:admin`. Jika menggunakan akun bootstrap, samakan NEXT_PUBLIC_ADMIN_EMAIL di frontend dengan ADMIN_EMAIL. Utamakan role admin di database.
-4. Atur NEXT_PUBLIC_BACKEND_URL di frontend dan shop ke origin backend. Gunakan localhost secara konsisten. Jalankan `pnpm --dir backend dev`, `pnpm --dir backend shop:work`, `pnpm dev:frontend` dan `pnpm dev:shop` pada terminal terpisah. Jangan jalankan perintah dev frontend jika port 3000 sedang digunakan aplikasi lain karena skrip predev PORTO dapat menghentikan proses di port tersebut.
-5. Masuk dengan admin untuk mengakses dashboard. Gunakan profil browser terpisah untuk pembeli uji. Buat invoice dari Shop dan jalankan simulator untuk mengisi laporan.
+1. Siapkan [akun](shop_auth.md) dan [demo pembayaran](shop_payments.md) pada database pengembangan.
+2. Dari root, jalankan `pnpm --dir backend db:migrate`, `pnpm --dir backend db:seed:admin` dan `pnpm --dir backend db:seed:shop`.
+3. Jalankan `pnpm --dir backend dev`, `pnpm --dir backend shop:work`, `pnpm dev:frontend` dan `pnpm dev:shop` di terminal terpisah. `predev` milik frontend menghentikan proses lain di port 3000.
+4. Masuk sebagai admin. Gunakan profil browser lain untuk pembeli.
 
-## Fitur
+## Bagian panel
 
-| Bagian | Fungsi |
+Tab, tampilan, filter, tanggal dan dialog tersimpan di URL, jadi muat ulang serta tombol kembali tetap bekerja.
+
+| Tab | Isi |
 |---|---|
-| Ringkasan | Penjualan, penerimaan, laba operasional, refund, grafik harian dan lima pesanan terakhir. Status operasional dan pelanggan unik mencakup seluruh toko. |
-| Pesanan | Pencarian email atau invoice, status, riwayat, item, estimasi atau modal aktual, pemeriksaan gateway, pengajuan refund dan pemeriksaan pembayaran ganda. Pengiriman sensitif tidak ditampilkan di admin. |
-| Produk | Periksa SKU, stok, modal, margin dan harga. Ubah harga tetap atau aktifkan dan nonaktifkan varian. Harga otomatis mengikuti aturan markup. Kartu etalase statis belum mengikuti editor harga. Checkout memakai harga backend. |
-| Keuangan | Arus dana, laba, pengeluaran, catatan top up dan koreksi. Ekspor CSV harian memuat nominal IDR bulat tanpa email pelanggan dan kredensial. |
-| Supplier | Saldo buku USDT, kurs, riwayat top up, katalog demo serta cek saldo dan katalog ProdSeller atas permintaan admin. |
-| Pembayaran | Aktifkan metode, ubah biaya dan penanggungnya, limit, masa berlaku dan urutan. Perubahan berlaku untuk percobaan baru. |
+| Ringkasan | KPI per periode dengan tautan ke jurnal, grafik, peringatan dan pesanan terakhir |
+| Pesanan | Cari invoice atau email, status, unit, riwayat, resolusi tinjauan, refund dan buka isi pengiriman bila berizin |
+| Produk | Produk, varian, harga, kategori, simulator dan kurs |
+| Supplier | Koneksi, saldo aktual dan buku, riwayat saldo, log sinkronisasi, katalog dan impor massal |
+| Pembayaran | Transaksi, refund, metode dan webhook |
+| Keuangan | Laba rugi, arus kas, buku besar, beban dan top up, settlement serta ekspor |
+| Pengaturan | Batas laba, kurs, peringatan, metode bayar, akses staf, audit dan kondisi operasional |
+
+## Hak akses
+
+Admin tanpa baris staf memegang semua izin kecuali `shop.delivery.reveal`. Setelah baris staf dibuat, hanya izin yang tercantum yang berlaku. Akun nonadmin dengan baris staf hanya dapat membuka `/admin/shop`. Halaman portfolio tetap tertutup baginya.
+
+| Izin | Kewenangan |
+|---|---|
+| `shop.product.manage` | Produk, kategori dan impor |
+| `shop.pricing.manage` | Varian, harga, kurs, simulator dan pengecualian batas laba |
+| `shop.supplier.sync` | Cek saldo, sinkronisasi dan aktif atau nonaktif supplier |
+| `shop.order.review` | Pesanan, pembayaran dan resolusi tinjauan |
+| `shop.refund.request`, `shop.refund.approve` | Mengajukan dan memutuskan refund |
+| `shop.finance.view`, `shop.finance.post`, `shop.finance.reverse` | Melihat laporan, mencatat dan membalik entri |
+| `shop.delivery.reveal` | Membuka isi pengiriman. Setiap pembukaan masuk audit |
+| `shop.settings.manage` | Pengaturan, metode bayar, staf, audit dan operasional |
+
+Aktifkan **Refund harus disetujui orang lain** bila toko dioperasikan lebih dari satu orang. Default-nya mati.
+
+## Produk dan impor
+
+1. Di **Supplier**, sinkronkan katalog. Produk baru tidak pernah tayang otomatis.
+2. Di **Katalog dan impor**, pilih produk. Pilihan bertahan saat berpindah halaman.
+3. Tentukan kategori dan aturan harga, lalu **Hitung pratinjau**. Modal, harga, biaya, laba dan margin dihitung oleh modul yang sama dengan checkout.
+4. Impor. Hasil tampil per baris. Impor ulang tidak menimpa nama, deskripsi atau gambar yang sudah diubah.
+
+| Status | Arti di data |
+|---|---|
+| Draf | Belum pernah tayang |
+| Tayang | Aktif dan minimal satu varian bisa dijual |
+| Nonaktif | Pernah tayang lalu disembunyikan |
+| Habis | Tayang, tetapi stok supplier kosong |
+| Arsip | Disembunyikan permanen. Histori pesanan tetap utuh dan produk dapat dipulihkan |
+
+Tayang ditolak bila tidak ada varian yang memenuhi stok, kurs dan batas laba. Kategori yang masih dipakai tidak dapat diarsipkan.
+
+## Harga dan batas laba
+
+| Strategi | Harga per unit |
+|---|---|
+| `FIXED` | Harga jual IDR |
+| `PERCENTAGE` | Modal × (1 + markup) |
+| `NOMINAL` | Modal + nominal IDR |
+| `TARGET_MARGIN` | (Modal + biaya tetap) / (1 − tarif gateway − target margin) + diskon |
+
+- Selain `FIXED`, hasil dibulatkan ke atas menurut kelipatan pembulatan. Laba lalu diperiksa lagi.
+- Batas laba berlaku dengan urutan produk, kategori, lalu global.
+- Kurs memakai entri terbaru yang sudah berlaku. Kurs yang melewati umur maksimum menghentikan penjualan dan tidak diganti nilai lain.
+- Kenaikan harga supplier di atas batas menghentikan penjualan sampai admin menyetujui modal baru.
+- **Pengecualian** melewati batas laba sampai tanggal tertentu, dengan alasan yang masuk audit.
+
+## Keuangan
+
+Semua laporan, grafik dan ekspor membaca jurnal berpasangan yang sama. Zona waktu Asia/Makassar, awal dan akhir tanggal inklusif, minggu dimulai Senin, rentang maksimal 1.100 hari.
+
+| Angka | Definisi |
+|---|---|
+| Penjualan neto | Unit terkirim dikurangi diskon dan retur |
+| HPP | Modal aktual unit terkirim, rata-rata tertimbang saldo supplier |
+| Laba operasi | Penjualan neto − HPP − beban gateway − beban operasional − selisih |
+| Pembayaran masuk | Dana dari pelanggan termasuk biaya pelanggan. Bukan penjualan |
+| Pending settlement | Piutang gateway setelah fee, refund dan pencairan |
+| Kewajiban pelanggan | Dibayar tetapi belum terkirim |
+| Saldo supplier | Bacaan API bertanda waktu, terpisah dari saldo buku |
+
+- **Top up** menambah saldo supplier, bukan HPP. Catat IDR yang dibayar, USDT yang diterima dan biaya.
+- **Koreksi** selalu lewat **Balikkan**. Database menolak perubahan atau penghapusan jurnal.
+- **Beban berulang** diposting sekali per periode. Tanggal 31 jatuh pada hari terakhir bulan pendek.
+- **Selisih saldo** tetap terbuka sampai admin memilih tindakan dan menulis alasan. Tidak ada penyesuaian otomatis.
+- **Settlement** dibuat per batch gateway. Catat mutasi bank, jelaskan selisih sebagai penyesuaian, lalu rekonsiliasi. Lebih bayar menjadi sengketa.
+- **Ekspor** tersedia sebagai CSV dan Excel untuk semua laporan, serta PDF untuk laba rugi dan arus kas. Ekspor mengikuti filter dan mencakup semua halaman. Teks yang menyerupai formula dinetralkan.
 
 ## Akses baca ProdSeller
 
-1. Untuk simulasi penuh biarkan `PRODSELLER_API_KEY` kosong. Untuk membaca akun supplier, buat kunci baru di panel resmi ProdSeller. Pilih izin baca jika tersedia. Simpan hanya di `backend/.env` sebagai nilai `PRODSELLER_API_KEY` dan mulai ulang backend. Jangan memasukkan kunci ke formulir admin, chat, frontend, atau Git.
-2. Buka **PAWA Shop → Supplier** lalu pilih **Aktifkan akses baca**. Status konfigurasi hanya menunjukkan ketersediaan kunci. Pilih **Cek saldo** untuk menguji koneksi. Saldo dan waktu pemeriksaan hanya tampil di sesi tampilan saat ini, terpisah dari pembukuan dan filter tanggal.
-3. Pilih **Sinkronkan katalog** untuk memperbarui daftar lokal, lalu cari nama atau ID produk. Sinkronisasi yang gagal mempertahankan katalog terakhir. Produk baru belum dipublikasikan. Pembaruan stok dan harga berlaku pada data pemasok yang sudah dipetakan. Checkout dan worker demo tetap memakai supplier simulasi.
-4. **Nonaktifkan** menghentikan permintaan baru melalui aplikasi. Salinan katalog tetap tersedia. Cabut kunci di panel ProdSeller bila sudah tidak digunakan atau pernah dibagikan.
+1. Buat kunci di panel resmi ProdSeller. Simpan hanya sebagai `PRODSELLER_API_KEY` di `backend/.env`, lalu mulai ulang backend. Jangan kirim kunci lewat chat atau formulir.
+2. Di **Supplier**, aktifkan ProdSeller, pilih **Cek saldo**, lalu sinkronkan.
+3. Panel hanya memanggil `GET /balance` dan `GET /products`. Memuat ulang halaman tidak memanggil supplier.
+4. **Nonaktifkan** menghentikan permintaan baru. Cabut kunci di panel ProdSeller bila tidak dipakai lagi.
 
-Backend hanya memanggil GET /balance dan GET /products di alamat tetap ProdSeller untuk fitur ini. Keduanya memakai batas permintaan bersama. Memuat ulang dashboard dan mencari produk tidak memanggil supplier. Lihat [kontrak integrasi](shop_reseller.md#kontrak-prodseller).
+## API admin
 
-## Definisi angka
+Rute berada di `/api/admin/shop`. Mutasi memakai JSON dan Origin terdaftar. Batas 300 permintaan dan 30 mutasi per menit per akun.
 
-Semua rentang tanggal inklusif dalam WITA, maksimal 93 hari per permintaan. Laporan memakai satu snapshot transaksi database. Rupiah dihitung sebagai bilangan bulat dan USDT dengan desimal presisi tetap. Admin dapat memilih 7 hari, 30 hari, bulan ini, atau tanggal khusus.
-
-- **Penjualan** memakai tanggal selesai pesanan dan subtotal setelah diskon. Tagihan pending tidak masuk. Satu invoice yang dibayar dua kali tetap dihitung satu kali sebagai penjualan.
-- **Penerimaan** memakai tanggal pembayaran dan total termasuk biaya pelanggan. Pembayaran ganda ikut dilaporkan sebagai arus dana, ditandai terpisah dan perlu rekonsiliasi. Ini bukan angka pencairan bank.
-- **Laba operasional** adalah penjualan dikurangi modal aktual produk selesai, biaya merchant saat pembayaran masuk, refund yang sudah selesai atas penjualan selesai, dan beban operasional. Refund atas pembayaran ganda atau order yang tidak menjadi penjualan memengaruhi arus dana saja. Hasil ini tidak menghitung pajak, selisih kurs aktual atau biaya lain yang belum dicatat.
-- **Saldo buku USDT** adalah top up tercatat sampai akhir tanggal pilihan dikurangi nilai USDT produk terkirim. Eksposur aktivasi pending dan pembelian di luar aplikasi belum tercakup. Nilai negatif dapat terjadi jika saldo awal atau top up belum dicatat. Saldo buku tidak digunakan untuk mengesahkan pembelian supplier. Kurs baru tidak menulis ulang biaya historis.
-- **Koreksi** membuat entri pembalik pada hari koreksi. Setiap entri asli hanya bisa dibalik sekali. Catat ulang nominal yang benar setelah koreksi. Permintaan ulang dengan UUID yang sama dan data identik merujuk ke entri yang sama.
-- Saat refund diajukan, jumlahnya dicadangkan oleh backend. Refund masuk laporan setelah worker mengonfirmasi pengembalian. Ikuti [alur pemeriksaan dan refund](shop_payments.md) saat supplier masih memproses barang.
-
-## API tambahan
-
-Semua rute berikut berada di bawah `/api/admin/shop`. Mutasi memakai JSON dan Origin yang diizinkan. Daftar pesanan dan inventaris menggunakan offset dan ukuran halaman 15. Data tabel dan mutasi diperbarui melalui React Query.
-
-| Rute | Parameter |
+| Kelompok | Rute |
 |---|---|
-| GET /finance | from, to dalam YYYY-MM-DD |
-| POST /entries | kind EXPENSE atau TOPUP, date, amount IDR sebagai string, note, idempotencyKey UUID. EXPENSE memerlukan category. TOPUP memerlukan providerId dan usdt sebagai string |
-| POST /entries/:id/reverse | note dan idempotencyKey UUID |
-| GET /orders | q, status dan offset opsional |
-| GET /orders/:id | Detail administratif tanpa kunci produk dan alamat aktivasi |
-| GET /inventory | q dan offset opsional |
-| PATCH /inventory/:id | active dan price opsional untuk harga tetap |
-| POST /rates | rate string positif untuk pasangan USDT/IDR |
-| GET /prodseller | Status lokal dan katalog tersimpan, q dan offset opsional |
-| POST /prodseller/configure | active berupa boolean |
-| POST /prodseller/balance | Objek JSON kosong. Hanya mengembalikan saldo USDT dan waktu |
-| POST /prodseller/sync | Objek JSON kosong. Memperbarui katalog lokal |
-| POST /sync-demo | Khusus katalog demo, dinonaktifkan di production |
+| Umum | `GET /me`, `GET /alerts`, `POST /alerts/evaluate`, `POST /alerts/acknowledge`, `GET /operations`, `GET /audit` |
+| Pesanan | `GET /orders`, `GET /orders/:id`, `POST /order-items/:id/resolve`, `POST /deliveries/:id/reveal` |
+| Produk | `GET, POST /products`, `GET, PATCH /products/:id`, `POST /products/:id/state`, `POST /products/:id/variants`, `PATCH /variants/:id`, `POST /variants/:id/override`, `POST /links/:id/approve-cost` |
+| Kategori dan harga | `GET, POST /categories`, `PATCH, DELETE /categories/:id`, `POST /pricing/simulate`, `GET, POST /rates` |
+| Supplier | `GET /suppliers`, `GET /suppliers/:id/balances`, `POST /suppliers/:code/balance`, `POST /suppliers/:code/sync`, `POST /balances/:id/resolve`, `GET /supplies`, `GET /supplies/:id`, `POST /import/preview`, `POST /import` |
+| Pembayaran | `GET /payments`, `GET /payments/:id`, `POST /payments/:id/reconcile`, `GET /payment-methods`, `PATCH /payment-methods/:id`, `GET /payment-webhooks`, `GET, POST /refunds`, `POST /refunds/:id/decision`, `POST /refunds/:id/recheck` |
+| Keuangan | `GET /finance`, `GET /journal`, `GET /export`, `POST /entries`, `POST /entries/:id/reverse`, `GET, POST /recurring`, `PATCH /recurring/:id`, `GET, POST /settlements`, `GET /settlements/unsettled`, `GET /settlements/:id`, `POST /settlements/:id/receipts`, `POST /settlements/:id/state` |
+| Pengaturan | `GET, PUT /settings`, `GET, PUT /staff` |
 
-Pengujian memakai `pnpm --dir backend test`. Untuk antarmuka admin jalankan `pnpm --dir frontend lint`, `pnpm --dir frontend exec tsc --noEmit` dan `pnpm --dir frontend build`.
+`GET, PATCH /inventory` dan rute `/prodseller` lama masih tersedia untuk kompatibilitas.

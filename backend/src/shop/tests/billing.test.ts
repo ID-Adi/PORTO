@@ -4,11 +4,9 @@ import { after, before, beforeEach, test } from "node:test";
 import { Hono } from "hono";
 import { createAuth } from "../../auth/create-auth.js";
 import { createShopAuthRoutes } from "../auth-routes.js";
-import { PGlite } from "@electric-sql/pglite";
 import { eq, sql } from "drizzle-orm";
-import { drizzle } from "drizzle-orm/pglite";
-import { migrate } from "drizzle-orm/pglite/migrator";
 import * as schema from "../../db/schema/index.js";
+import { testDatabase } from "./database.js";
 import { demoProvider } from "../providers/demo.js";
 import { seedShop } from "../seed.js";
 import { workOnce } from "../fulfillment.js";
@@ -17,13 +15,12 @@ import { gateway, mockSignature, type Payment } from "../billing/gateway.js";
 import { calculateFee } from "../billing/money.js";
 import { sendNext } from "../billing/notices.js";
 import { reconcile, sweep } from "../billing/reconcile.js";
-import { refundNext, requestRefund } from "../billing/refunds.js";
+import { decideRefund, refundNext, requestRefund } from "../billing/refunds.js";
 import { billingRoutes } from "../billing/routes.js";
 import { seedBilling } from "../billing/seed.js";
 import { simulate } from "../billing/simulator.js";
 
-const pg = new PGlite();
-const db = drizzle(pg, { schema });
+const { db, migrate: applyMigrations, close, reopen } = await testDatabase();
 const { orders, payments, variants, methods, providerOrders, deliveries, mockLedger, webhooks, refunds } = schema;
 const buyer = { id: "buyer", email: "buyer@example.org", name: "Buyer" };
 const admin = { id: "admin", role: "admin", email: "admin@example.org", name: "Admin" };
@@ -40,7 +37,7 @@ const app = billingRoutes(db, async headers => {
   }
 });
 before(async () => {
-  await migrate(db, { migrationsFolder: "src/db/migrations" });
+  await applyMigrations("src/db/migrations");
   await db.insert(schema.user).values([buyer, admin]);
   await seedShop(db);
   await seedBilling(db);
@@ -48,7 +45,7 @@ before(async () => {
   productVariantId = (await db.select().from(variants).where(eq(variants.sku, "SHOP-mono")))[0].id;
   paymentMethodId = (await db.select().from(methods).where(eq(methods.code, "QRIS")))[0].id;
 });
-after(() => pg.close());
+after(close);
 beforeEach(async () => {
   await db.execute(sql`truncate shop_orders, shop_mock_ledger cascade`);
   await db.update(methods).set({ feeFlat: "1500" }).where(eq(methods.id, paymentMethodId));
@@ -91,7 +88,7 @@ test("authenticated checkout, replay, strict price rejection, ownership and immu
   assert.equal((await call("/admin/shop/payment-methods/" + paymentMethodId, { feeFlat: "5555" }, "admin", "PATCH")).status, 200);
   assert.equal((await db.select().from(payments))[0].feeSnapshot?.feeFlat, "1500");
   assert.equal((await call("/shop/checkout", { ...dto, voucherCode: "" })).status, 409);
-  assert.equal((await call("/shop/payment-methods").then(r => r.json()) as unknown[]).length, 13);
+  assert.equal((await call("/shop/payment-methods").then(r => r.json()) as unknown[]).length, 14);
 });
 
 test("signature, timestamp, amount, concurrent webhook replay and recovered worker lease", async () => {
@@ -168,14 +165,19 @@ test("partial and full refunds reserve amounts under lock, idempotent retries", 
   await sim(p,"SUCCESS");
   await workOnce(db,demoProvider);
   const first = { paymentId:p.id, amount:"20000", reason:"Pengembalian", idempotencyKey: randomUUID() };
-  await requestRefund(db,admin.id,first);
+  const pending = await requestRefund(db,admin.id,first);
   await requestRefund(db,admin.id,first);
   assert.equal((await db.select().from(refunds)).length,1);
+  assert.equal(pending.status,"REQUESTED");
+  assert.equal(await refundNext(db),false);
+  const approve = (id: number) => decideRefund(db,admin.id,id,{ approve:true, note:"Disetujui" });
+  assert.deepEqual((await Promise.allSettled([approve(pending.id),approve(pending.id)])).map(r => r.status).sort(),["fulfilled","rejected"]);
   await refundNext(db);
   assert.equal((await invoice()).paymentStatus,"PARTIALLY_REFUNDED");
   const more = () => requestRefund(db,admin.id,{ ...first, amount:"100500", idempotencyKey:randomUUID() });
   const results = await Promise.allSettled([more(),more()]);
   assert.equal(results.filter(r => r.status === "fulfilled").length,1);
+  await approve(results.flatMap(r => r.status === "fulfilled" ? [r.value.id] : [])[0]);
   await refundNext(db);
   assert.equal((await invoice()).status,"REFUNDED");
   assert.equal(await refundNext(db),false);
@@ -266,7 +268,7 @@ test("missed event reconciles on restart without a browser, checkout aggregates 
   const p = await start();
   await db.update(mockLedger).set({ status:"PAID", paidAt:new Date() });
   await db.update(payments).set({ nextCheckAt: new Date(0) });
-  await sweep(drizzle(pg, { schema }));
+  await sweep(reopen());
   assert.equal((await invoice()).paymentStatus,"PAID");
   await workOnce(db,demoProvider);
   await sim(p,"REFUNDED");
@@ -278,7 +280,7 @@ const day = () => new Date(Date.now()+28800000).toISOString().slice(0,10);
 const report = async () => {
   const res = await call("/admin/shop/finance?from="+day()+"&to="+day(),undefined,"admin");
   assert.equal(res.status,200);
-  return await res.json() as Awaited<ReturnType<typeof import("../admin/finance.js").finance>>;
+  return await res.json() as Awaited<ReturnType<typeof import("../admin/report.js").finance>>;
 };
 
 test("admin report separates receipts, delivery, costs, merchant fees and later refunds", async () => {
@@ -296,15 +298,18 @@ test("admin report separates receipts, delivery, costs, merchant fees and later 
   assert.equal(total.profit,"35000");
   assert.equal(accounts[0].balance,"-5");
   const credit = { paymentId: payment.id, idempotencyKey: randomUUID(), amount: "20000", reason: "Refund parsial" };
-  assert.equal((await call("/admin/shop/refunds",credit,"admin")).status,202);
+  const requested = await call("/admin/shop/refunds",credit,"admin");
+  assert.equal(requested.status,202);
+  const { id: refundId } = await requested.json() as { id: number };
+  assert.equal((await call("/admin/shop/refunds/"+refundId+"/decision",{ approve:true, note:"Disetujui" },"admin")).status,200);
   assert.equal((await report()).total.refunds,"0");
   await refundNext(db);
-  assert.equal((await report()).total.profit,"15000");
+  const settled = await report();
+  assert.equal(settled.total.refunds,"20000");
+  assert.equal(settled.total.profit,"15000");
+  // Tanggal order tidak lagi menentukan pengakuan. Jurnal yang sudah terposting tetap di periodenya.
   await db.update(orders).set({completedAt:new Date("2026-03-30T16:00:00.000Z")});
-  const outside = await call("/admin/shop/finance?from=2026-03-30&to=2026-03-30",undefined,"admin");
-  const inside = await call("/admin/shop/finance?from=2026-03-31&to=2026-03-31",undefined,"admin");
-  assert.equal(((await outside.json()) as typeof pending).total.sales,"0");
-  assert.equal(((await inside.json()) as typeof pending).total.sales,"119000");
+  assert.equal((await report()).total.sales,"99000");
   await db.update(methods).set({ feeBearer:"CUSTOMER" }).where(eq(methods.id,paymentMethodId));
 });
 
@@ -331,15 +336,19 @@ test("finance entries are admin-only, idempotent and corrected by a single offse
   const after = await report();
   assert.equal(after.total.profit,"0");
   assert.equal(after.adjustments.length,3);
-  assert.equal((await call("/admin/shop/finance?from=2026-01-01&to=2026-09-01",undefined,"admin")).status,400);
+  assert.equal((await call("/admin/shop/finance?from=2020-01-01&to=2026-09-01",undefined,"admin")).status,400);
 });
 
 test("order search, margin warning and audited price edits never expose activation data", async () => {
   const p = await start();
   const stock = await call("/admin/shop/inventory?q=Linea",undefined,"admin");
   const { rows } = await stock.json() as { rows: {id:number;source:{estimated:string}}[] };
-  assert.equal(rows[0].source.estimated,"-33500");
+  assert.equal(rows[0].source.estimated,"24250");
   const edit = "/admin/shop/inventory/"+rows[0].id;
+  // Harga di bawah modal tersimpan sebagai keputusan admin, tetapi penjualannya diblokir.
+  assert.equal((await call(edit,{ active:true,price:"10000" },"admin","PATCH")).status,200);
+  const loss = await (await call("/admin/shop/inventory?q=Linea",undefined,"admin")).json() as { rows: {source:null;blocked:string}[] };
+  assert.deepEqual([loss.rows[0].source,loss.rows[0].blocked],[null,"MARGIN_BLOCKED"]);
   assert.equal((await call(edit,{ active:true,price:"100000" },"buyer","PATCH")).status,403);
   assert.equal((await call(edit,{ active:true,price:"100000" },"admin","PATCH")).status,200);
   const detail = await call("/admin/shop/orders/"+p.orderId,undefined,"admin");
@@ -371,15 +380,15 @@ test("ProdSeller admin reads are explicit, sanitized and never publish or order"
       requiresEmailActivation: true, delivery: { type: "custom" }, description: "Private" }] });
   });
   const path = "/admin/shop/prodseller";
-  const post = (action: string, body = {}) => supplier.request(path + "/" + action, {
+  const post = (action: string, body = {}) => supplier.request((action === "configure" ? path : "/admin/shop/suppliers/prodseller") + "/" + action, {
     method: "POST", headers: { Origin: "http://localhost:3000", "x-actor": "admin", "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const get = (query = "") => supplier.request(path + query, { headers: { "x-actor": "admin" } });
   assert.equal((await call(path, undefined, "none")).status, 401);
-  assert.equal((await call(path + "/balance", {})).status, 403);
+  assert.equal((await call("/admin/shop/suppliers/prodseller/balance", {})).status, 403);
   assert.equal((await call(path + "/configure", { active:true })).status, 403);
-  assert.equal((await call(path + "/sync", {})).status, 403);
+  assert.equal((await call("/admin/shop/suppliers/prodseller/sync", {})).status, 403);
   assert.equal((await post("balance")).status, 409);
   assert.equal((await post("configure", { active: true })).status, 200);
   assert.equal((await post("sync")).status, 409);
@@ -390,11 +399,14 @@ test("ProdSeller admin reads are explicit, sanitized and never publish or order"
   assert.equal(initial.headers.get("cache-control"), "no-store");
   assert.deepEqual(await initial.json(), { configured: true, active: true, sync: null, total: 0, rows: [] });
   assert.deepEqual(urls, []);
-  const balance = await (await post("balance")).json() as { checkedAt:string };
+  const balance = await (await post("balance")).json() as { balance:string; checkedAt:string; resolution:string };
   assert.ok(Date.parse(balance.checkedAt));
-  assert.deepEqual(balance, { balance: "1.000067", checkedAt: balance.checkedAt });
+  assert.equal(balance.balance, "1.000067");
+  assert.equal(balance.resolution, "OPEN");
+  assert.doesNotMatch(JSON.stringify(balance), /Private|421/);
   const before = await db.select().from(variants);
-  assert.deepEqual(await (await post("sync")).json(), { totalProducts: 1, createdProducts: 1, updatedProducts: 0 });
+  const synced = await (await post("sync")).json() as Record<string, number>;
+  assert.deepEqual([synced.totalProducts, synced.createdProducts, synced.updatedProducts], [1, 1, 0]);
   const snapshot = await (await get("?q=sku-15")).json() as { rows: { name:string; stock:number }[] };
   assert.equal(snapshot.rows[0].name, "Sample");
   assert.equal(snapshot.rows[0].stock, 2);

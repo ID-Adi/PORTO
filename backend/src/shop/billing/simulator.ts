@@ -6,18 +6,19 @@ import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
 import { mockSignature, type Payment } from "./gateway.js";
 import { webhook } from "./reconcile.js";
-import { requestRefund } from "./refunds.js";
+import { decideRefund, requestRefund } from "./refunds.js";
 
 export const scenarioDto = z.enum(["SUCCESS","PENDING","FAILED","EXPIRED","CANCELLED","REFUNDED",
   "DUPLICATE","INVALID_SIGNATURE","INVALID_AMOUNT","TIMEOUT","LATE","SUPPLIER_FAILURE","INSUFFICIENT_BALANCE"]);
 export async function simulate(db: ShopDb, p: Payment, scenario: z.infer<typeof scenarioDto>, actor: string) {
   if (!demoEnabled() || p.paymentGateway !== "mock" || !p.externalPaymentId) throw Error("DISABLED");
   if (scenario === "REFUNDED") {
-    return requestRefund(db, actor, { paymentId: p.id, amount: p.totalAmount!, reason: "Refund simulasi", idempotencyKey: randomUUID() });
+    const refund = await requestRefund(db, actor, { paymentId: p.id, amount: p.totalAmount!, reason: "Refund simulasi", idempotencyKey: randomUUID() });
+    return decideRefund(db, actor, refund.id, { approve: true, note: "Persetujuan simulasi" });
   }
   const reference = p.merchantReference!;
   const status = ["PENDING","FAILED","EXPIRED","CANCELLED"].includes(scenario) ? scenario : "PAID";
-  const amount = scenario === "INVALID_AMOUNT" ? (BigInt(p.totalAmount!) + 1n).toString() : p.totalAmount!;
+  const amount = scenario === "INVALID_AMOUNT" ? (BigInt(p.totalAmount!) + BigInt(1)).toString() : p.totalAmount!;
   if (!["INVALID_SIGNATURE","INVALID_AMOUNT"].includes(scenario)) {
     await db.transaction(async tx => {
       const where = eq(mockLedger.reference, reference);

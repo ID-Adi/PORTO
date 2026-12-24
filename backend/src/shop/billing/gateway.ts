@@ -4,6 +4,7 @@ import { z } from "zod";
 import { mockLedger, type payments } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
+import { guardEffect, type Origin } from "../config.js";
 import { calculateFee } from "./money.js";
 
 export type Payment = typeof payments.$inferSelect;
@@ -15,7 +16,7 @@ export const eventDto = z.strictObject({
 export type Event = z.infer<typeof eventDto>;
 type Receipt = Omit<Event, "eventId" | "timestamp"> & { paidAt: Date | null; credited: string };
 export interface PaymentGateway {
-  capabilities: { cancel: boolean; refund: boolean; partialRefund: boolean; webhook: boolean };
+  capabilities: { cancel: boolean; refund: boolean; partialRefund: boolean; webhook: boolean; settlement: boolean; refundReplaySafe: boolean };
   getPaymentMethods(): Promise<string[]>;
   calculateFee: typeof calculateFee;
   createPayment(payment: Payment): Promise<{
@@ -26,8 +27,12 @@ export interface PaymentGateway {
   parseWebhook(raw: string): Event;
   cancelPayment(payment: Payment): Promise<void>;
   refundPayment(payment: Payment, amount: string, key: string): Promise<string>;
+  /** null berarti gateway memastikan refund dengan kunci ini belum pernah dibuat. */
+  getRefund(payment: Payment, key: string): Promise<{ id: string; amount: string } | null>;
+  /** Pencairan menurut gateway. Menolak dengan CAPABILITY_UNAVAILABLE bila tidak didukung. */
+  getSettlement(reference: string): Promise<{ reference: string; received: string; settledAt: Date }>;
 }
-export const codes = ["QRIS","DANA","OVO","GoPay","ShopeePay","LinkAja","BCA","BRI","BNI","Mandiri","Permata","Alfamart","Indomaret"];
+export const codes = ["QRIS","DANA","OVO","GoPay","ShopeePay","LinkAja","BCA","BRI","BNI","Mandiri","Permata","Alfamart","Indomaret","Transfer Bank"];
 export function mockSignature(raw: string) {
   const secret = process.env.SHOP_MOCK_WEBHOOK_SECRET;
   if (!demoEnabled() || !secret || secret.length < 32) throw Error("MOCK_DISABLED");
@@ -35,7 +40,7 @@ export function mockSignature(raw: string) {
 }
 
 export class MockPaymentGateway implements PaymentGateway {
-  capabilities = { cancel: true, refund: true, partialRefund: true, webhook: true };
+  capabilities = { cancel: true, refund: true, partialRefund: true, webhook: true, settlement: false, refundReplaySafe: true };
   constructor(private db: ShopDb) { mockSignature(""); }
   calculateFee = calculateFee;
   async getPaymentMethods() { return codes; }
@@ -71,6 +76,12 @@ export class MockPaymentGateway implements PaymentGateway {
       if (row.status === "PENDING" && row.expires > new Date()) await tx.update(mockLedger).set({ status: "CANCELLED" }).where(where);
     });
   }
+  async getRefund(p: Payment, key: string) {
+    const [row] = await this.db.select().from(mockLedger).where(eq(mockLedger.reference, p.merchantReference!));
+    if (!row || row.scenario === "TIMEOUT") throw Error("GATEWAY_TIMEOUT");
+    return row.credits[key] ? { id: "REF-" + key, amount: row.credits[key] } : null;
+  }
+  async getSettlement(): Promise<never> { throw Error("CAPABILITY_UNAVAILABLE"); }
   async refundPayment(p: Payment, amount: string, key: string) {
     return this.db.transaction(async tx => {
       const where = eq(mockLedger.reference, p.merchantReference!);
@@ -97,3 +108,5 @@ export function gateway(db: ShopDb, code: string) {
   if (!Object.hasOwn(adapters, code) || (code === "mock" && !demoEnabled())) throw Error("DISABLED");
   return adapters[code](db);
 }
+
+export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : "live");

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, lt, lte } from "drizzle-orm";
 import { notices, orders } from "../../db/schema/shop.js";
 import { sendMail } from "../../lib/mailer.js";
 import type { ShopDb } from "../database.js";
@@ -21,7 +21,7 @@ export async function notify(db: ShopDb, orderId: number, kind: keyof typeof tem
 export async function sendNext(db: ShopDb, deliver = sendMail) {
   const lease = randomUUID();
   const job = await db.transaction(async tx => {
-    const [next] = await tx.select().from(notices).where(lte(notices.retryAt, new Date()))
+    const [next] = await tx.select().from(notices).where(and(lte(notices.retryAt, new Date()), lt(notices.attempts, 8)))
       .orderBy(notices.id).limit(1).for("update", { skipLocked: true });
     if (!next) return;
     await tx.update(notices).set({ lease, attempts: next.attempts + 1, retryAt: new Date(Date.now() + 300_000) })

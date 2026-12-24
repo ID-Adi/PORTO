@@ -6,14 +6,22 @@ import { exchangeRates, orders, providerProducts, variants } from "../../db/sche
 import { listing, saveListing } from "../../shop/catalog.js";
 import { createInvoice } from "../../shop/billing/checkout.js";
 import { gateways, methods } from "../../db/schema/shop.js";
-import { checkoutDto, offer } from "../../shop/checkout.js";
+import { checkoutDto, isBlocked, offer } from "../../shop/checkout.js";
 import { purchaseForOwner } from "../../shop/fulfillment.js";
 import { orderMargin } from "../../shop/margin.js";
 import { decimal } from "../../shop/pricing.js";
 import { catalogClient, demoEnabled } from "../../shop/providers/index.js";
 import { configureProdSeller } from "../../shop/admin/supplier.js";
 import { synchronize } from "../../shop/sync.js";
-import { authenticatedProcedure, protectedProcedure, publicProcedure, router } from "../init.js";
+import { requirePermission, type Permission } from "../../shop/permissions.js";
+import { authenticatedProcedure, protectedProcedure as adminProcedure, publicProcedure, router } from "../init.js";
+
+// Hak toko yang sama dengan route REST. Admin yang izinnya dibatasi tidak bisa memutar lewat tRPC.
+const allow = (permission: Permission) => adminProcedure.use(async ({ ctx, next }) => {
+  try { await requirePermission(db, ctx.session.user, permission); }
+  catch { throw new TRPCError({ code: "FORBIDDEN", message: "Izin toko tidak cukup." }); }
+  return next();
+});
 
 async function safe<T>(fn: () => Promise<T>) {
   try { return await fn(); }
@@ -24,20 +32,20 @@ async function safe<T>(fn: () => Promise<T>) {
 
 const page = z.object({ after: z.int().nonnegative().default(0), limit: z.int().min(1).max(100).default(25) });
 export const shopRouter = router({
-  configureProdSeller: protectedProcedure.input(z.boolean()).mutation(({ input }) => safe(() => configureProdSeller(db, input))),
-  sync: protectedProcedure.input(z.enum(["prodseller", "demo"])).mutation(({ input }) =>
+  configureProdSeller: allow("shop.supplier.sync").input(z.boolean()).mutation(({ input }) => safe(() => configureProdSeller(db, input))),
+  sync: allow("shop.supplier.sync").input(z.enum(["prodseller", "demo"])).mutation(({ input }) =>
     safe(() => synchronize(db, input, catalogClient(db, input)))),
-  supplies: protectedProcedure.input(page).query(({ input }) => safe(async () =>
+  supplies: allow("shop.product.manage").input(page).query(({ input }) => safe(async () =>
     db.select().from(providerProducts).where(gt(providerProducts.id, input.after))
       .orderBy(asc(providerProducts.id)).limit(input.limit))),
-  publish: protectedProcedure.input(listing).mutation(({ input }) => safe(() => saveListing(db, input))),
-  setRate: protectedProcedure.input(decimal.refine(n => /[1-9]/.test(n))).mutation(({ input }) => safe(async () => {
+  publish: allow("shop.pricing.manage").input(listing).mutation(({ input }) => safe(() => saveListing(db, input))),
+  setRate: allow("shop.pricing.manage").input(decimal.refine(n => /[1-9]/.test(n))).mutation(({ input }) => safe(async () => {
     await db.insert(exchangeRates).values({
       baseCurrency: "USDT", targetCurrency: "IDR", rate: input, effectiveAt: new Date(), source: "admin",
     });
   })),
-  margin: protectedProcedure.input(z.string().max(64)).query(({ input }) => safe(() => orderMargin(db, input))),
-  review: protectedProcedure.input(page).query(({ input }) => safe(async () =>
+  margin: allow("shop.finance.view").input(z.string().max(64)).query(({ input }) => safe(() => orderMargin(db, input))),
+  review: allow("shop.order.review").input(page).query(({ input }) => safe(async () =>
     db.select({ invoice: orders.invoiceNumber, total: orders.grandTotal, id: orders.id }).from(orders)
       .where(and(inArray(orders.status, ["REVIEW","MANUAL_REVIEW"]), gt(orders.id, input.after))).orderBy(orders.id).limit(input.limit))),
   catalog: publicProcedure.input(page).query(({ input }) => safe(async () => {
@@ -51,7 +59,7 @@ export const shopRouter = router({
           thumbnail: product.thumbnail, description: product.description, terms: product.termsAndConditions,
           price: unitPrice, currency: "IDR", requiresEmailActivation: supply.requiresEmailActivation });
       } catch (error) {
-        if (!(error instanceof Error && ["UNAVAILABLE", "RATE_REQUIRED"].includes(error.message))) throw error;
+        if (!isBlocked(error)) throw error;
       }
     }
     return { items, next: rows.length === input.limit ? rows.at(-1)?.id : null };

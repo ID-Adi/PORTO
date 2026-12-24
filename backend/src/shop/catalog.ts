@@ -29,9 +29,10 @@ export async function saveListing(db: ShopDb, input: z.input<typeof listing>) {
       eq(providerProducts.id, data.providerProductId), eq(providerProducts.isActive, true), isNull(providerProducts.deletedAt),
     ));
     if (!selected) throw new Error("UNAVAILABLE");
+    const publishedAt = data.product.isActive ? new Date() : null;
     const [category] = await tx.insert(shopCategories).values(data.category)
       .onConflictDoUpdate({ target: shopCategories.slug, set: data.category }).returning();
-    const productData = { ...data.product, categoryId: category.id };
+    const productData = { ...data.product, categoryId: category.id, ...(publishedAt && { publishedAt }) };
     const [product] = await tx.insert(shopProducts).values(productData)
       .onConflictDoUpdate({ target: shopProducts.slug, set: productData }).returning();
     const variantData = { ...data.variant, productId: product.id };

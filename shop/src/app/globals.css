@@ -45,7 +45,7 @@
   button, select { @apply cursor-pointer; }
   button, a { @apply inline-flex items-center gap-2 transition-colors motion-reduce:transition-none; }
   button { @apply justify-center; }
-  :is(button, a, input):focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
+  :is(button, a, input, select, textarea):focus-visible { @apply outline-2 outline-offset-2 outline-accent; }
   .lucide { @apply size-[17px] shrink-0 stroke-[1.75]; }
   h2, strong { @apply font-semibold leading-[1.4] tracking-[-.036em]; }
   strong { @apply text-[17px] font-[620] tabular-nums; }

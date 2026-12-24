@@ -1,4 +1,4 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, gt, inArray } from "drizzle-orm";
 import { exchangeRates, providerProducts, providers, variants } from "../db/schema/shop.js";
 import { saveListing } from "./catalog.js";
 import type { ShopDb } from "./database.js";
@@ -11,9 +11,11 @@ export async function seedShop(db: ShopDb) {
   await db.insert(providers).values({
     code: "demo", name: "Demo", currency: "USDT", baseUrl: "mock://demo", isActive: true,
   }).onConflictDoNothing();
-  await db.insert(exchangeRates).values({
-    baseCurrency: "USDT", targetCurrency: "IDR", source: "demo", rate: "16500",
-    effectiveAt: new Date("2025-01-01T00:00:00Z"),
+  // Kurs demo diperbarui sebelum melewati umur maksimum. Kurs admin yang masih segar tidak ditimpa.
+  const [fresh] = await db.select().from(exchangeRates).where(and(eq(exchangeRates.baseCurrency, "USDT"),
+    gt(exchangeRates.effectiveAt, new Date(Date.now() - 86400_000)))).limit(1);
+  if (!fresh) await db.insert(exchangeRates).values({
+    baseCurrency: "USDT", targetCurrency: "IDR", source: "demo", rate: "16500", effectiveAt: new Date(),
   }).onConflictDoNothing();
   await synchronize(db, "demo", demoProvider);
   const items = await db.select({ row: providerProducts }).from(providerProducts)

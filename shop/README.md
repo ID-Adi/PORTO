@@ -1,6 +1,6 @@
 # PAWA Shop
 
-Frontend toko produk digital untuk `shop.pawa.my.id`. Folder `shop/` sejajar dengan `frontend/` dan `backend/` di repositori PORTO. Setiap aplikasi memiliki dependensi dan proses build sendiri. Katalog demo tetap dapat digunakan tanpa API. Fitur akun memakai backend PORTO. Lihat [pengaturan akun dan SMTP](../docs/shop_auth.md).
+Frontend toko produk digital untuk `shop.pawa.my.id`. Folder `shop/` sejajar dengan `frontend/` dan `backend/` di repositori PORTO. Setiap aplikasi memiliki dependensi dan proses build sendiri. Katalog, keranjang, akun dan transaksi memakai backend PORTO. Tanpa API, toko menampilkan galat dan tombol coba lagi. Lihat [pengaturan akun dan SMTP](../docs/shop_auth.md).
 
 ## Pengembangan lokal
 
@@ -19,25 +19,23 @@ Next.js App Router memakai React, TypeScript dengan mode strict, dan Tailwind CS
 
 | Lokasi | Tanggung jawab |
 |---|---|
-| `src/app/` | Halaman, metadata, tema, token Tailwind dan pola latar PAWA |
-| `src/components/storefront.tsx` | Mengatur state halaman dan menghubungkan komponen |
+| `src/app/` | Halaman katalog, produk, checkout, pembayaran dan pesanan |
+| `src/context/shop.tsx` | Keranjang dan wishlist tamu atau akun, termasuk penggabungan saat login |
 | `src/components/catalog/` | Pencarian, filter, sampul, ikon kategori dan kartu produk |
-| `src/components/cart/` | Ringkasan keranjang dan simulasi produk gratis |
+| `src/components/product/` | Detail produk, varian dan jumlah |
+| `src/components/cart/` | Panel keranjang |
 | `src/components/billing/` | Checkout, pembayaran, riwayat dan detail transaksi |
 | `src/components/account/` | Masuk, daftar, verifikasi email dan ganti kata sandi |
-| `src/lib/shop-auth.ts` | Permintaan API akun dengan cookie sesi |
-| `src/components/ui/` | Komponen umum seperti tombol |
-| `src/hooks/` | State koleksi dan sinkronisasi penyimpanan browser |
-| `src/data/` | Tipe produk, data contoh, pencarian dan pengurutan |
+| `src/lib/` | Klien API katalog, transaksi dan akun |
 
-Breakpoint khusus toko berada di `src/app/globals.css`. Katalog menggunakan dua kolom pada semua ukuran layar. Di layar hingga 600 px, format file tersedia di detail produk agar kartu tetap ringkas.
+Katalog memakai dua kolom pada semua ukuran layar. Breakpoint khusus toko berada di `src/app/globals.css`.
 
 ## Data dan interaksi
 
-- Ubah sembilan produk contoh di `src/data/products.ts` dan sampul di `public/covers/`.
-- Gunakan tombol `/` untuk mencari berdasarkan judul, kategori, atau format. Katalog juga dapat diurutkan berdasarkan jumlah penjualan, tanggal, dan harga.
-- Kuantitas, varian dan email aktivasi ditentukan di checkout. Status pembayaran selalu diambil dari backend.
-- Ikuti [panduan demo pembayaran](../docs/shop_payments.md) untuk menyiapkan database, mock gateway, worker dan SMTP uji. Produk gratis menggunakan simulasi lokal terpisah.
+- Kelola produk dan harga di [panel admin](../docs/shop_admin.md). Sampul demo berada di `public/covers/`.
+- Tombol `/` membuka pencarian. Kategori, urutan dan kata kunci tersimpan di URL.
+- Harga dan stok diperiksa ulang di server. Perubahan harga harus disetujui pembeli sebelum checkout.
+- Ikuti [panduan demo pembayaran](../docs/shop_payments.md) untuk database, mock gateway, worker dan SMTP uji.
 
 ## Pemeriksaan
 
@@ -48,11 +46,24 @@ pnpm test:shop
 pnpm build:shop
 ```
 
-Untuk menguji tampilan dan interaksi, jalankan server pengembangan di port 3001. Buka terminal lain dari root PORTO dan jalankan perintah berikut.
+Uji browser memerlukan backend demo yang sudah di-seed, worker, penampung SMTP dan server Shop. Pasang Chromium satu kali.
 
 ```sh
 pnpm --dir shop exec playwright install chromium
 pnpm --dir shop test:browser
+```
+
+| Variabel uji | Fungsi |
+|---|---|
+| `SHOP_TEST_PORT` | Port Shop bila 3001 terisi. Browser tetap melihat origin `localhost:3001` |
+| `SHOP_TEST_MAIL` | Folder berisi email dari penampung SMTP. Tes OTP membacanya dari sini |
+| `SHOP_TEST_ADMIN` | `email:sandi` admin uji untuk `tests/admin.spec.ts`. Tanpa ini tes admin dilewati |
+| `SHOP_TEST_PANEL` | Origin panel admin, default `http://localhost:3000` |
+
+Jalankan tes admin setelah `test:browser`, karena tes refund memerlukan pesanan demo yang sudah selesai.
+
+```sh
+pnpm --dir shop exec playwright test tests/admin.spec.ts
 ```
 
 ## Publikasi mendatang

@@ -1,58 +1,51 @@
-import { Bookmark, Check, Plus, ShoppingCart } from "lucide-react";
-import { priceLabel, type Product } from "@/data/products";
+import Link from "next/link";
+import { Bookmark, Plus, ShoppingCart } from "lucide-react";
+import { useShop } from "@/context/shop";
+import { money } from "@/lib/billing";
+import type { Card } from "@/lib/catalog";
 import { Button } from "../ui/button";
-import { CategoryIcon } from "./category-icon";
 import { Cover } from "./cover";
 
-type CardProps = {
-  product: Product;
-  saved: boolean;
-  inCart: boolean;
-  onSave: () => void;
-  onView: () => void;
-  onAdd: () => void;
-};
-
-export function ProductMeta({ product, inCard = false }: { product: Product; inCard?: boolean }) {
-  return (
-    <div className="flex items-center gap-[7px] font-mono text-[11px] text-muted xl:text-xs">
-      {inCard && <CategoryIcon category={product.category} />}
-      {product.category}
-      <span className={`items-center gap-[7px] ${inCard ? "hidden sm:inline-flex" : "inline-flex"}`}>
-        <span aria-hidden className="mx-[3px] size-[3px] bg-current opacity-65" />
-        {product.format}
-      </span>
-    </div>
-  );
-}
-
-export function ProductCard({ product, saved, inCart, onSave, onView, onAdd }: CardProps) {
+export function ProductCard({ product, priority = false }: { product: Card; priority?: boolean }) {
+  const shop = useShop();
+  const saved = shop.saved(product.id), quick = product.quickVariantId;
   return (
     <article className="group relative flex min-w-0 flex-col border border-line hover:border-muted motion-safe:transition-colors">
-      <div className="overflow-hidden border-b border-line bg-subtle">
-        <Cover product={product} />
-        <button
-          className="absolute top-1.5 right-1.5 z-1 size-8 sm:top-3 sm:right-3 border border-black/10 bg-white text-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:text-white aria-[pressed=false]:hover:bg-neutral-100"
-          aria-label={`Simpan ${product.name}`} aria-pressed={saved} onClick={onSave}
-        >
-          <Bookmark fill={saved ? "currentColor" : "none"} />
-        </button>
+      <div className={`overflow-hidden border-b border-line bg-subtle ${product.available ? "" : "opacity-60"}`}>
+        <Cover src={product.thumbnail} priority={priority} />
       </div>
+      <button
+        className="absolute top-1.5 right-1.5 z-1 size-8 border border-black/10 bg-white text-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:text-white aria-[pressed=false]:hover:bg-neutral-100 sm:top-3 sm:right-3"
+        aria-label={`Simpan ${product.name}`} aria-pressed={saved} disabled={shop.busy || !shop.wishes} onClick={() => void shop.toggleWish(product.id)}
+      >
+        <Bookmark fill={saved ? "currentColor" : "none"} />
+      </button>
       <div className="flex flex-1 flex-col p-2 xs:p-2.5 sm:p-3.5 xl:p-[18px] xl:pb-[15px]">
-        <ProductMeta product={product} inCard />
+        <p className="truncate font-mono text-[11px] text-muted xl:text-xs">{product.category.name}{product.variantCount > 1 && ` · ${product.variantCount} varian`}</p>
         <h2 className="mt-1.5 mb-2.5 text-[14px] sm:mt-[9px] sm:mb-3.5 sm:text-[16px] xl:text-[18px]">
-          <button className="max-w-full text-left tracking-[inherit] wrap-anywhere after:absolute after:inset-0" onClick={onView}>{product.name}</button>
+          <Link className="max-w-full text-left tracking-[inherit] wrap-anywhere after:absolute after:inset-0" href={"/products/" + product.slug}>{product.name}</Link>
         </h2>
         <div className="mt-auto flex flex-wrap items-center justify-between gap-1">
-          <strong className="text-[13px] xs:text-[14px] sm:text-[17px]">{priceLabel(product.price)}</strong>
-          <Button variant="cart" size="cart" aria-label={inCart ? "Buka keranjang" : `Tambah ${product.name} ke keranjang`} onClick={onAdd}>
-            {inCart ? <Check /> : <>
-              <ShoppingCart />
-              <Plus className="absolute top-1 right-1 size-2.5 bg-inherit stroke-[2.4]" />
-            </>}
-          </Button>
+          <div>
+            {product.compareAt && <s className="block text-[11px] text-muted">{money(product.compareAt)}</s>}
+            <strong className="text-[13px] xs:text-[14px] sm:text-[17px]">{money(product.price)}</strong>
+            {!product.available && <span className="block text-[11px] text-muted">Stok habis</span>}
+          </div>
+          {quick !== null && <Button variant="cart" size="cart" className="z-1" disabled={shop.busy} aria-label={`Tambah ${product.name} ke keranjang`} onClick={() => void shop.add(quick, 1, product.price)}>
+            <ShoppingCart />
+            <Plus className="absolute top-1 right-1 size-2.5 bg-inherit stroke-[2.4]" />
+          </Button>}
         </div>
       </div>
     </article>
   );
 }
+
+export const gridStyle = "grid grid-cols-2 gap-2.5 p-gutter sm:gap-4 xl:gap-x-5 xl:gap-y-6";
+export const CardSkeletons = ({ count = 6 }: { count?: number }) => (
+  <div role="status" aria-label="Memuat produk" className={gridStyle}>
+    {Array.from({ length: count }, (_, i) => <div key={i} aria-hidden className="border border-line motion-safe:animate-pulse">
+      <div className="aspect-[5/3] bg-subtle" /><div className="grid gap-3 p-3.5"><div className="h-3 w-1/3 bg-subtle" /><div className="h-4 w-4/5 bg-subtle" /><div className="h-5 w-2/5 bg-subtle" /></div>
+    </div>)}
+  </div>
+);

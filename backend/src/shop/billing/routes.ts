@@ -1,26 +1,36 @@
-import { and, asc, desc, eq, gt } from "drizzle-orm";
-import { Hono, type Context } from "hono";
+import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
-import { configureProdSeller, readSupplier, supplierSnapshot } from "../admin/supplier.js";
+import { acknowledge, evaluateAlerts, listAlerts } from "../admin/alerts.js";
+import * as goods from "../admin/catalog.js";
+import { exportReport } from "../admin/export.js";
+import { record, entryDto, reversalDto } from "../admin/finance.js";
+import { beat, measure, operations, ready } from "../admin/operations.js";
+import { createRecurring, listRecurring, recurringDto, toggleRecurring } from "../admin/recurring.js";
+import { finance, journalPage, journalQuery, reportDto } from "../admin/report.js";
+import { changeSettlement, createSettlement, listSettlements, receiptDto, receiveSettlement, settlementDetail, settlementDto, settlementStateDto, unsettled } from "../admin/settlement.js";
+import { changeVariant, detail, inventory, orderList, priceDto, queryDto, rateDto, saveRate } from "../admin/store.js";
+import { balanceDecision, balanceHistory, checkBalance, configureProdSeller, resolveBalance, supplierCodes, supplierOverview, supplierSnapshot, syncSupplier } from "../admin/supplier.js";
 import { ProviderError } from "../providers/contract.js";
-import { finance, record, period, entryDto, reversalDto } from "../admin/finance.js";
-import { changeVariant, detail, inventory, orderList, priceDto, queryDto, rateDto, saveRate, syncDemo } from "../admin/store.js";
 import { shopOrigins } from "../../auth/create-auth.js";
 import { financialAudit, gateways, methods, orders, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
 import { SlidingWindowRateLimiter } from "../../lib/sliding-window-rate-limit.js";
-import { offer } from "../checkout.js";
+import { isBlocked, offer } from "../checkout.js";
 import type { ShopDb } from "../database.js";
-import { purchaseForOwner } from "../fulfillment.js";
+import { purchaseForOwner, resolveReview, revealDelivery, reviewDto } from "../fulfillment.js";
+import { listStaff, permissionsOf, requirePermission, saveStaff, staffDto, type Actor, type Permission } from "../permissions.js";
+import { readSettings, saveSettings, settingsDto } from "../settings.js";
+import * as store from "../store.js";
 import { rupiah } from "../pricing.js";
 import { demoEnabled } from "../providers/index.js";
-import { createDto, createInvoice, preview, previewDto, retryDto, retryPayment } from "./checkout.js";
+import { createDto, createInvoice, createQuote, previewDto, retryDto, retryPayment } from "./checkout.js";
 import { gatewayAvailable, type Payment } from "./gateway.js";
 import { reconcile, webhook } from "./reconcile.js";
-import { refundDto, requestRefund } from "./refunds.js";
+import { decideRefund, decisionDto, recheckDto, recheckRefund, refundDto, requestRefund } from "./refunds.js";
 import { scenarioDto, simulate } from "./simulator.js";
 
-type Actor = { id: string; email: string; role?: string | null };
 type Identity = (headers: Headers) => Promise<Actor | null>;
 const numberId = z.coerce.number().int().positive().max(2147483647);
 const paging = z.object({ limit: z.coerce.number().int().min(1).max(100).default(25),
@@ -32,7 +42,12 @@ const methodPatch = z.strictObject({
   expirationMinutes: z.int().min(1).max(10080), sortOrder: z.int().min(0).max(9999),
 }).partial().refine(x => Object.keys(x).length > 0);
 const allowed = new Set(["LIMIT","METHOD_UNAVAILABLE","UNAVAILABLE","INVALID_VOUCHER","KEY_CONFLICT","INVALID_STATE",
-  "ACTIVATION_EMAILS_REQUIRED","REFUND_LIMIT","MISMATCH","DUPLICATE_LINE","PRICE_CHANGED","GATEWAY_TIMEOUT"]);
+  "ACTIVATION_EMAILS_REQUIRED","REFUND_LIMIT","MISMATCH","DUPLICATE_LINE","PRICE_CHANGED","GATEWAY_TIMEOUT",
+  "QUOTE_INVALID","QUOTE_EXPIRED","REFUND_ALLOCATION","REFUND_EXISTS","FOUR_EYES","CAPABILITY_UNAVAILABLE","VERSION_CONFLICT",
+  "SLUG_USED","SKU_USED","ARCHIVED","CATEGORY_USED","NOT_SELLABLE","TARGET_IMPOSSIBLE","REFERENCE_REQUIRED","REFERENCE_USED","ALREADY_PURCHASED",
+  "CONFIRMATION_REQUIRED","ALREADY_SETTLED","PENDING_PURCHASES","STALE_BALANCE","FORMAT_UNAVAILABLE"]);
+// Alasan proteksi harga hanya untuk admin. Pembeli melihat produk sebagai tidak tersedia.
+const internal = new Set(["RATE_REQUIRED","RATE_STALE","MARGIN_BLOCKED","COST_REVIEW"]);
 const page = (c: Context) => paging.parse(c.req.query());
 const id = (c: Context) => numberId.parse(c.req.param("id"));
 function customerPayment(p: Payment) {
@@ -45,6 +60,8 @@ function customerPayment(p: Payment) {
 export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport: typeof fetch = fetch) {
   const app = new Hono<{ Variables: { actor: Actor } }>();
   const requests = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 120 });
+  // Satu halaman panel memuat beberapa laporan sekaligus.
+  const panel = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 300 });
   const writes = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 30 });
   const hooks = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 600 });
   app.onError((e, c) => {
@@ -58,7 +75,11 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     if (key === "NOT_FOUND" || key === "DISABLED") return c.json({ error: "NOT_FOUND" }, 404);
     if (key === "SIGNATURE" || key === "STALE") return c.json({ error: key }, 401);
     if (e instanceof z.ZodError || e instanceof SyntaxError) return c.json({ error: "INVALID_INPUT" }, 400);
+    if (key === "FORBIDDEN") return c.json({ error: key }, 403);
     if (allowed.has(key)) return c.json({ error: key }, 409);
+    if (internal.has(key)) return c.json({ error: c.req.path.includes("/admin/") ? key : "UNAVAILABLE" }, 409);
+    // Kode aman dan correlation ID saja. Pesan driver bisa memuat nilai query.
+    console.error("[shop]", c.res.headers.get("X-Correlation-Id"), c.req.method, c.req.routePath, e.name);
     return c.json({ error: "UNAVAILABLE" }, 503);
   });
 
@@ -66,11 +87,34 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     if (!hooks.hit("inbound")) return c.json({ error: "LIMIT" }, 429);
     return c.json(await webhook(db, c.req.param("gateway"), await c.req.text(), c.req.raw.headers));
   });
+  // Katalog publik didaftarkan sebelum middleware sesi. Hanya baca dan tanpa identitas.
+  const visitors = new SlidingWindowRateLimiter({ windowMs: 60000, maxHits: 240 });
+  const open = async (c: Context, next: Next) => {
+    c.header("Cache-Control", "no-store");
+    const origin = c.req.header("Origin");
+    if (c.req.method !== "GET" && (!origin || !shopOrigins.includes(origin))) return c.json({ error: "FORBIDDEN" }, 403);
+    if (!visitors.hit(c.req.header("cf-connecting-ip") ?? c.req.header("x-forwarded-for")?.split(",")[0].trim() ?? "direct")) return c.json({ error: "LIMIT" }, 429);
+    await next();
+  };
+  app.get("/shop/health", async c => {
+    c.header("Cache-Control", "no-store");
+    const ok = await ready(db);
+    return c.json({ status: ok ? "ready" : "unavailable" }, ok ? 200 : 503);
+  });
+  app.get("/shop/catalog/categories", open, async c => c.json(await store.publicCategories(db)));
+  app.get("/shop/catalog/products", open, async c => c.json(await store.publicCatalog(db, store.catalogDto.parse(c.req.query()))));
+  app.get("/shop/catalog/products/:slug", open, async c => c.json(await store.publicProduct(db, z.string().regex(/^[a-z0-9-]{1,150}$/).parse(c.req.param("slug")))));
+  app.post("/shop/catalog/lookup", open, bodyLimit({ maxSize: 16384 }), async c => c.json(await store.publicLookup(db, store.wishDto.parse(await c.req.json()).productIds)));
+  app.post("/shop/cart/validate", open, bodyLimit({ maxSize: 16384 }), async c => c.json(await store.resolveCart(db, store.cartDto.parse(await c.req.json()).lines)));
+
   for (const path of ["/shop/*", "/admin/shop/*"]) {
     app.use(path, bodyLimit({ maxSize: 65536 }), async (c, next) => {
       c.header("Cache-Control", "no-store");
       const origin = c.req.header("Origin");
       const admin = path.startsWith("/admin");
+      // Satu request memakai satu correlation ID di respons dan log.
+      const correlation = randomUUID(), began = performance.now();
+      c.header("X-Correlation-Id", correlation);
       const origins = admin ? [...shopOrigins, "https://pawa.my.id",
         ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:3000"]), ...(process.env.FRONTEND_URL ?? "").split(",").map(s => s.trim())] : shopOrigins;
       if ((origin || c.req.method !== "GET") && (!origin || !origins.includes(origin))) return c.json({ error: "FORBIDDEN" }, 403);
@@ -79,10 +123,11 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
       }
       const actor = await identify(c.req.raw.headers);
       if (!actor) return c.json({ error: "UNAUTHORIZED" }, 401);
-      if (admin && actor.role !== "admin" && actor.email !== process.env.ADMIN_EMAIL) return c.json({ error: "FORBIDDEN" }, 403);
-      if (!requests.hit(actor.id) || (c.req.method !== "GET" && !writes.hit(actor.id))) return c.json({ error: "LIMIT" }, 429);
+      if (admin && !(await permissionsOf(db, actor)).length) return c.json({ error: "FORBIDDEN" }, 403);
+      if (!(admin ? panel : requests).hit(actor.id) || (c.req.method !== "GET" && !writes.hit(actor.id))) return c.json({ error: "LIMIT" }, 429);
       c.set("actor", actor);
       await next();
+      measure(Math.round(performance.now() - began), c.res.status);
     });
   }
   async function lookup(paymentId: number, owner?: string) {
@@ -114,12 +159,12 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
         rows.push({ id, slug: item.product.slug, name: item.product.name, variant: item.variant.name, price: item.unitPrice,
           requiresEmailActivation: item.supply.requiresEmailActivation });
       } catch (e) {
-        if (!(e instanceof Error && ["UNAVAILABLE","RATE_REQUIRED"].includes(e.message))) throw e;
+        if (!isBlocked(e)) throw e;
       }
     }
     return c.json({ rows, after: ids.length === 100 ? ids.at(-1)?.id : null });
   });
-  app.post("/shop/checkout/preview", async c => c.json(await preview(db, previewDto.parse(await c.req.json()))));
+  app.post("/shop/checkout/preview", async c => c.json(await createQuote(db, c.get("actor"), previewDto.parse(await c.req.json()))));
   app.post("/shop/checkout", async c => c.json(await result(await createInvoice(db, c.get("actor"), createDto.parse(await c.req.json())))));
   app.get("/shop/orders", async c => {
     const { limit, offset } = page(c);
@@ -134,8 +179,19 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     const list = await db.select().from(payments).where(eq(payments.orderId, info.id)).orderBy(desc(payments.id));
     const main = list.find(p => p.accepted) ?? list[0];
     const credits = await db.select({ amount: refunds.amount, status: refunds.status }).from(refunds).where(eq(refunds.orderId, info.id));
-    return c.json({ ...info, refunds: credits, payment: main ? customerPayment(main) : null, serverTime: new Date() });
+    const { settings } = await readSettings(db);
+    return c.json({ ...info, support: settings.supportEmail || null, refunds: credits, payment: main ? customerPayment(main) : null, serverTime: new Date() });
   });
+  // Isi pengiriman hanya keluar lewat aksi eksplisit yang tercatat.
+  app.post("/shop/deliveries/:id/reveal", async c => c.json(await revealDelivery(db, c.get("actor"), id(c), "owner")));
+  app.get("/shop/cart", async c => c.json(await store.readCart(db, c.get("actor").id)));
+  app.put("/shop/cart/items", async c => c.json(await store.putCart(db, c.get("actor").id, store.cartLine.parse(await c.req.json()))));
+  app.post("/shop/cart/remove", async c => c.json(await store.removeCart(db, c.get("actor").id,
+    z.strictObject({ variantIds: z.array(z.int().positive()).max(50).optional() }).parse(await c.req.json()).variantIds)));
+  app.post("/shop/cart/merge", async c => c.json(await store.mergeCart(db, c.get("actor").id, store.cartDto.parse(await c.req.json()))));
+  app.get("/shop/wishlist", async c => c.json(await store.readWishlist(db, c.get("actor").id)));
+  app.post("/shop/wishlist", async c => c.json(await store.addWishes(db, c.get("actor").id, store.wishDto.parse(await c.req.json()).productIds)));
+  app.delete("/shop/wishlist/:id", async c => c.json(await store.removeWish(db, c.get("actor").id, id(c))));
   app.get("/shop/payments/:id", async c => c.json(await result((await lookup(id(c), c.get("actor").id)).p)));
   app.post("/shop/payments/:id/check-status", async c => {
     const { p } = await lookup(id(c), c.get("actor").id);
@@ -157,50 +213,126 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     return c.json(await simulate(db, p, scenario, actor.id));
   });
 
-  app.get("/admin/shop/finance", async c => c.json(await finance(db, period.parse(c.req.query()))));
-  app.post("/admin/shop/entries", async c =>
-    c.json(await record(db,c.get("actor").id,entryDto.parse(await c.req.json())),201));
-  app.post("/admin/shop/entries/:id/reverse", async c =>
-    c.json(await record(db,c.get("actor").id,{ ...reversalDto.parse(await c.req.json()), reversalOf:id(c) }),201));
-  app.get("/admin/shop/orders", async c => c.json(await orderList(db,queryDto.parse(c.req.query()))));
-  app.get("/admin/shop/orders/:id", async c => c.json(await detail(db,id(c))));
-  app.get("/admin/shop/inventory", async c => {
-    const { q, offset } = queryDto.parse(c.req.query());
-    return c.json(await inventory(db,q,offset));
+  const need = (permission: Permission) => async (c: Context<{ Variables: { actor: Actor } }>, next: Next) => {
+    await requirePermission(db, c.get("actor"), permission);
+    await next();
+  };
+  const body = async <T extends z.ZodType>(c: Context, dto: T): Promise<z.output<T>> => dto.parse(await c.req.json());
+  const offsetOf = (c: Context) => page(c).offset;
+
+  app.get("/admin/shop/me", async c => c.json({ permissions: await permissionsOf(db, c.get("actor")), demo: demoEnabled() }));
+
+  // Keuangan
+  app.get("/admin/shop/finance", need("shop.finance.view"), async c => c.json(await finance(db, reportDto.parse(c.req.query()))));
+  app.get("/admin/shop/journal", need("shop.finance.view"), async c => c.json(await journalPage(db, journalQuery.parse(c.req.query()))));
+  app.get("/admin/shop/export", need("shop.finance.view"), async c => {
+    const file = await exportReport(db, c.req.query() as never);
+    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "EXPORT", entity: file.name });
+    c.header("Content-Disposition", `attachment; filename="${file.name}"`);
+    c.header("X-Content-Type-Options", "nosniff");
+    return c.body(new Uint8Array(file.body), 200, { "Content-Type": file.type });
   });
-  app.patch("/admin/shop/inventory/:id", async c =>
-    c.json(await changeVariant(db,c.get("actor").id,id(c),priceDto.parse(await c.req.json()))));
-  app.post("/admin/shop/rates", async c =>
-    c.json(await saveRate(db,c.get("actor").id,rateDto.parse(await c.req.json()).rate)));
-  app.get("/admin/shop/prodseller", async c => {
+  app.post("/admin/shop/entries", need("shop.finance.post"), async c => c.json(await record(db, c.get("actor").id, await body(c, entryDto)), 201));
+  app.post("/admin/shop/entries/:id/reverse", need("shop.finance.reverse"), async c =>
+    c.json(await record(db, c.get("actor").id, { ...await body(c, reversalDto), reversalOf: id(c) }), 201));
+  app.get("/admin/shop/recurring", need("shop.finance.view"), async c => c.json(await listRecurring(db)));
+  app.post("/admin/shop/recurring", need("shop.finance.post"), async c => c.json(await createRecurring(db, c.get("actor").id, await body(c, recurringDto)), 201));
+  app.patch("/admin/shop/recurring/:id", need("shop.finance.post"), async c =>
+    c.json(await toggleRecurring(db, c.get("actor").id, id(c), (await body(c, z.strictObject({ isActive: z.boolean() }))).isActive)));
+  app.get("/admin/shop/settlements", need("shop.finance.view"), async c => c.json(await listSettlements(db, offsetOf(c))));
+  app.get("/admin/shop/settlements/unsettled", need("shop.finance.view"), async c => c.json(await unsettled(db)));
+  app.get("/admin/shop/settlements/:id", need("shop.finance.view"), async c => c.json(await settlementDetail(db, id(c))));
+  app.post("/admin/shop/settlements", need("shop.finance.post"), async c => c.json(await createSettlement(db, c.get("actor").id, await body(c, settlementDto)), 201));
+  app.post("/admin/shop/settlements/:id/receipts", need("shop.finance.post"), async c => c.json(await receiveSettlement(db, c.get("actor").id, id(c), await body(c, receiptDto)), 201));
+  app.post("/admin/shop/settlements/:id/state", need("shop.finance.post"), async c => c.json(await changeSettlement(db, c.get("actor").id, id(c), await body(c, settlementStateDto))));
+
+  // Pesanan
+  app.get("/admin/shop/orders", need("shop.order.review"), async c => c.json(await orderList(db, queryDto.parse(c.req.query()))));
+  app.get("/admin/shop/orders/:id", need("shop.order.review"), async c => c.json(await detail(db, id(c))));
+  app.post("/admin/shop/order-items/:id/resolve", need("shop.order.review"), async c => c.json(await resolveReview(db, c.get("actor").id, id(c), await body(c, reviewDto))));
+  app.post("/admin/shop/deliveries/:id/reveal", need("shop.delivery.reveal"), async c =>
+    c.json(await revealDelivery(db, c.get("actor"), id(c), await body(c, z.strictObject({ reason: z.string().trim().min(5).max(300) })))));
+
+  // Katalog dan harga
+  app.get("/admin/shop/inventory", need("shop.product.manage"), async c => {
+    const { q, offset } = queryDto.parse(c.req.query());
+    return c.json(await inventory(db, q, offset));
+  });
+  app.patch("/admin/shop/inventory/:id", need("shop.pricing.manage"), async c => c.json(await changeVariant(db, c.get("actor").id, id(c), await body(c, priceDto))));
+  app.get("/admin/shop/supplies", need("shop.product.manage"), async c => c.json(await goods.supplyList(db, goods.supplyDto.parse(c.req.query()))));
+  app.get("/admin/shop/supplies/:id", need("shop.product.manage"), async c => c.json(await goods.supplyDetail(db, id(c))));
+  app.post("/admin/shop/import/preview", need("shop.product.manage"), async c => c.json(await goods.previewImport(db, await body(c, goods.importDto))));
+  app.post("/admin/shop/import", need("shop.product.manage"), async c => c.json(await goods.importProducts(db, c.get("actor").id, await body(c, goods.importDto))));
+  app.get("/admin/shop/products", need("shop.product.manage"), async c => c.json(await goods.productList(db, goods.productQuery.parse(c.req.query()))));
+  app.post("/admin/shop/products", need("shop.product.manage"), async c => c.json(await goods.createProduct(db, c.get("actor").id, await body(c, goods.productCreate)), 201));
+  app.get("/admin/shop/products/:id", need("shop.product.manage"), async c => c.json(await goods.productDetail(db, id(c))));
+  app.patch("/admin/shop/products/:id", need("shop.product.manage"), async c => c.json(await goods.updateProduct(db, c.get("actor").id, id(c), await body(c, goods.productPatch))));
+  app.post("/admin/shop/products/:id/state", need("shop.product.manage"), async c => c.json(await goods.changeProductState(db, c.get("actor").id, id(c), (await body(c, goods.stateDto)).action)));
+  app.post("/admin/shop/products/:id/variants", need("shop.pricing.manage"), async c => c.json(await goods.createVariant(db, c.get("actor").id, id(c), await body(c, goods.variantCreate)), 201));
+  app.patch("/admin/shop/variants/:id", need("shop.pricing.manage"), async c => c.json(await goods.updateVariant(db, c.get("actor").id, id(c), await body(c, goods.variantDto))));
+  app.post("/admin/shop/variants/:id/override", need("shop.pricing.manage"), async c => c.json(await goods.overrideVariant(db, c.get("actor").id, id(c), await body(c, goods.overrideDto))));
+  app.post("/admin/shop/links/:id/approve-cost", need("shop.pricing.manage"), async c => c.json(await goods.approveCost(db, c.get("actor").id, id(c))));
+  app.get("/admin/shop/categories", need("shop.product.manage"), async c => c.json(await goods.categoryList(db)));
+  app.post("/admin/shop/categories", need("shop.product.manage"), async c => c.json(await goods.saveCategory(db, c.get("actor").id, null, await body(c, goods.categoryCreate)), 201));
+  app.patch("/admin/shop/categories/:id", need("shop.product.manage"), async c => c.json(await goods.saveCategory(db, c.get("actor").id, id(c), await body(c, goods.categoryPatch))));
+  app.delete("/admin/shop/categories/:id", need("shop.product.manage"), async c => c.json(await goods.archiveCategory(db, c.get("actor").id, id(c))));
+  app.post("/admin/shop/pricing/simulate", need("shop.pricing.manage"), async c => c.json(await goods.simulatePrice(db, await body(c, goods.simulateDto))));
+  app.get("/admin/shop/rates", need("shop.pricing.manage"), async c => c.json(await goods.rateHistory(db)));
+  app.post("/admin/shop/rates", need("shop.pricing.manage"), async c => c.json(await saveRate(db, c.get("actor").id, (await body(c, rateDto)).rate)));
+
+  // Supplier
+  app.get("/admin/shop/suppliers", need("shop.supplier.sync"), async c => c.json(await supplierOverview(db)));
+  app.get("/admin/shop/suppliers/:id/balances", need("shop.supplier.sync"), async c => c.json(await balanceHistory(db, id(c), offsetOf(c))));
+  app.post("/admin/shop/balances/:id/resolve", need("shop.finance.post"), async c => c.json(await resolveBalance(db, c.get("actor").id, id(c), await body(c, balanceDecision))));
+  app.post("/admin/shop/suppliers/:code/balance", need("shop.supplier.sync"), async c => {
+    await body(c, z.strictObject({}));
+    return c.json(await checkBalance(db, supplierCodes.parse(c.req.param("code")), supplierTransport));
+  });
+  app.post("/admin/shop/suppliers/:code/sync", need("shop.supplier.sync"), async c => {
+    const options = await body(c, z.strictObject({ trigger: z.enum(["MANUAL", "RETRY"]).default("MANUAL"), confirmMissing: z.boolean().default(false) }));
+    return c.json(await syncSupplier(db, supplierCodes.parse(c.req.param("code")), options, supplierTransport));
+  });
+  app.get("/admin/shop/prodseller", need("shop.supplier.sync"), async c => {
     const { q, offset } = queryDto.parse(c.req.query());
     return c.json(await supplierSnapshot(db, q, offset));
   });
-  app.post("/admin/shop/prodseller/configure", async c => {
-    const { active } = z.strictObject({ active: z.boolean() }).parse(await c.req.json());
+  app.post("/admin/shop/prodseller/configure", need("shop.supplier.sync"), async c => {
+    const { active } = await body(c, z.strictObject({ active: z.boolean() }));
+    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "SUPPLIER_TOGGLE", entity: "supplier:prodseller", details: { active } });
     return c.json(await configureProdSeller(db, active));
   });
-  for (const action of ["balance", "sync"] as const) {
-    app.post("/admin/shop/prodseller/" + action, async c => {
-      z.strictObject({}).parse(await c.req.json());
-      return c.json(await readSupplier(db, action, supplierTransport));
-    });
-  }
-  app.post("/admin/shop/sync-demo", async c => c.json(await syncDemo(db)));
-  app.get("/admin/shop/payments", async c => {
-    const { limit, offset } = page(c);
-    return c.json(await db.select().from(payments).orderBy(desc(payments.id)).limit(limit).offset(offset));
+
+  // Pembayaran dan refund
+  const search = paging.extend({ q: z.string().trim().max(120).default(""), status: z.enum(["CREATED","PENDING","CANCELLED","PARTIALLY_REFUNDED","PAID","FAILED","EXPIRED","REFUNDED"]).optional(),
+    settlement: z.enum(["NONE","PENDING","PARTIALLY_SETTLED","SETTLED","RECONCILED","DISPUTED"]).optional() });
+  const settlementState = sql<string>`coalesce((select s.status::text from shop_settlement_items i join shop_settlements s on s.id = i.settlement_id where i.payment_id = shop_payments.id), 'NONE')`;
+  const summary = { id: payments.id, orderId: payments.orderId, invoice: orders.invoiceNumber, email: orders.customerEmail, method: payments.paymentMethod, gateway: payments.paymentGateway, status: payments.status,
+    reference: payments.merchantReference, externalId: payments.externalPaymentId, amount: payments.amount, total: payments.totalAmount, customerFee: payments.customerFee, merchantFee: payments.merchantFee, net: payments.netAmount,
+    accepted: payments.accepted, reviewReason: payments.reviewReason, createdAt: payments.createdAt, paidAt: payments.paidAt, expiredAt: payments.expiredAt, settlement: settlementState };
+  app.get("/admin/shop/payments", need("shop.order.review"), async c => {
+    const f = search.parse(c.req.query()), word = "%" + f.q.replace(/[\\%_]/g, "\\$&") + "%";
+    const rows = await db.select(summary).from(payments).innerJoin(orders, eq(orders.id, payments.orderId)).where(and(f.status ? eq(payments.status, f.status) : undefined,
+      f.settlement ? sql`${settlementState} = ${f.settlement}` : undefined, f.q ? or(ilike(orders.invoiceNumber, word), ilike(orders.customerEmail, word), ilike(payments.merchantReference, word), ilike(payments.externalPaymentId, word)) : undefined))
+      .orderBy(desc(payments.id)).limit(f.limit + 1).offset(f.offset);
+    return c.json({ rows: rows.slice(0, f.limit), more: rows.length > f.limit });
   });
-  app.get("/admin/shop/payments/:id", async c => {
+  app.get("/admin/shop/payments/:id", need("shop.order.review"), async c => {
+    const [payment] = await db.select(summary).from(payments).innerJoin(orders, eq(orders.id, payments.orderId)).where(eq(payments.id, id(c)));
+    if (!payment) throw Error("NOT_FOUND");
+    const history = await db.select().from(paymentHistory).where(eq(paymentHistory.paymentId, payment.id)).orderBy(paymentHistory.id);
+    return c.json({ payment, history });
+  });
+  app.post("/admin/shop/payments/:id/reconcile", need("shop.order.review"), async c => {
     const { p } = await lookup(id(c));
-    const history = await db.select().from(paymentHistory).where(eq(paymentHistory.paymentId, p.id)).orderBy(paymentHistory.id);
-    return c.json({ payment: p, history });
+    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "RECONCILE", entity: String(p.id) });
+    const { id: paymentId, status, paidAt, reviewReason } = await reconcile(db, p, "admin");
+    return c.json({ id: paymentId, status, paidAt, reviewReason });
   });
-  app.get("/admin/shop/payment-methods", async c => {
+  app.get("/admin/shop/payment-methods", need("shop.settings.manage"), async c => {
     const { limit, offset } = page(c);
     return c.json(await db.select().from(methods).orderBy(methods.sortOrder, methods.id).limit(limit).offset(offset));
   });
-  app.patch("/admin/shop/payment-methods/:id", async c => {
+  app.patch("/admin/shop/payment-methods/:id", need("shop.settings.manage"), async c => {
     const patch = methodPatch.parse(await c.req.json());
     return c.json(await db.transaction(async tx => {
       const [before] = await tx.select().from(methods).where(eq(methods.id, id(c))).for("update");
@@ -213,19 +345,42 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
       return after;
     }));
   });
-  app.post("/admin/shop/payments/:id/reconcile", async c => {
-    const { p } = await lookup(id(c));
-    await db.insert(financialAudit).values({ actor: c.get("actor").id, action: "RECONCILE", entity: String(p.id) });
-    return c.json(await reconcile(db, p, "admin"));
-  });
-  app.get("/admin/shop/refunds", async c => {
+  app.get("/admin/shop/refunds", need("shop.order.review"), async c => {
     const { limit, offset } = page(c);
-    return c.json(await db.select().from(refunds).orderBy(desc(refunds.id)).limit(limit).offset(offset));
+    const rows = await db.select({ id: refunds.id, paymentId: refunds.paymentId, orderId: refunds.orderId, invoice: orders.invoiceNumber, amount: refunds.amount, reason: refunds.reason, status: refunds.status,
+      reviewReason: refunds.reviewReason, attempts: refunds.attempts, requestedBy: refunds.requestedBy, processedBy: refunds.processedBy, requestedAt: refunds.requestedAt, decidedAt: refunds.decidedAt, decisionNote: refunds.decisionNote,
+      completedAt: refunds.completedAt, externalRefundId: refunds.externalRefundId }).from(refunds).innerJoin(orders, eq(orders.id, refunds.orderId)).orderBy(desc(refunds.id)).limit(limit + 1).offset(offset);
+    return c.json({ rows: rows.slice(0, limit), more: rows.length > limit });
   });
-  app.post("/admin/shop/refunds", async c => c.json(await requestRefund(db, c.get("actor").id, refundDto.parse(await c.req.json())), 202));
-  app.get("/admin/shop/payment-webhooks", async c => {
+  app.post("/admin/shop/refunds", need("shop.refund.request"), async c => c.json(await requestRefund(db, c.get("actor").id, await body(c, refundDto)), 202));
+  app.post("/admin/shop/refunds/:id/decision", need("shop.refund.approve"), async c => c.json(await decideRefund(db, c.get("actor").id, id(c), await body(c, decisionDto))));
+  app.post("/admin/shop/refunds/:id/recheck", need("shop.refund.approve"), async c => c.json(await recheckRefund(db, c.get("actor").id, id(c), await body(c, recheckDto))));
+  app.get("/admin/shop/payment-webhooks", need("shop.order.review"), async c => {
     const { limit, offset } = page(c);
     return c.json(await db.select().from(webhooks).orderBy(desc(webhooks.id)).limit(limit).offset(offset));
+  });
+
+  // Pengaturan dan operasional
+  app.get("/admin/shop/settings", need("shop.settings.manage"), async c => c.json(await readSettings(db)));
+  app.put("/admin/shop/settings", need("shop.settings.manage"), async c =>
+    c.json(await saveSettings(db, c.get("actor").id, await body(c, z.strictObject({ version: z.int().nonnegative(), settings: settingsDto })))));
+  app.get("/admin/shop/staff", need("shop.settings.manage"), async c => c.json(await listStaff(db)));
+  app.put("/admin/shop/staff", need("shop.settings.manage"), async c => c.json(await saveStaff(db, c.get("actor"), await body(c, staffDto))));
+  app.get("/admin/shop/audit", need("shop.settings.manage"), async c => {
+    const { limit, offset } = page(c);
+    const rows = await db.select().from(financialAudit).orderBy(desc(financialAudit.id)).limit(limit + 1).offset(offset);
+    return c.json({ rows: rows.slice(0, limit), more: rows.length > limit });
+  });
+  app.get("/admin/shop/alerts", async c => c.json(await listAlerts(db, c.req.query("history") === "true")));
+  app.post("/admin/shop/alerts/evaluate", need("shop.settings.manage"), async c => {
+    await body(c, z.strictObject({}));
+    return c.json(await evaluateAlerts(db));
+  });
+  app.post("/admin/shop/alerts/acknowledge", need("shop.order.review"), async c =>
+    c.json(await acknowledge(db, c.get("actor").id, (await body(c, z.strictObject({ ids: z.array(z.int().positive()).min(1).max(100) }))).ids)));
+  app.get("/admin/shop/operations", need("shop.settings.manage"), async c => {
+    await beat(db, "api");
+    return c.json(await operations(db));
   });
   return app;
 }

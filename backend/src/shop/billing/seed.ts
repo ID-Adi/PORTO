@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { gateways, methods, providerProducts, providers, variants } from "../../db/schema/shop.js";
+import { gateways, methods, providerProducts, providers, shopCategories, shopProducts, variants } from "../../db/schema/shop.js";
 import { saveListing } from "../catalog.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
@@ -13,7 +13,7 @@ export async function seedBilling(db: ShopDb) {
   for (const [i, code] of codes.entries()) {
     await db.insert(methods).values({
       paymentGatewayId: gateway.id, name: i === 0 ? "QRIS All Payment" : code, code, isActive: true, sortOrder: i,
-      category: !i ? "QRIS" : i < 6 ? "E_WALLET" : i < 11 ? "VIRTUAL_ACCOUNT" : "RETAIL",
+      category: !i ? "QRIS" : i < 6 ? "E_WALLET" : i < 11 ? "VIRTUAL_ACCOUNT" : code === "Transfer Bank" ? "BANK_TRANSFER" : "RETAIL",
       feeType: !i || i > 5 ? "FIXED" : i % 2 ? "PERCENTAGE" : "FIXED_AND_PERCENTAGE",
       feeFlat: !i ? "1500" : "2000", feePercentage: "1", feeBearer: !i || i > 5 ? "CUSTOMER" : i % 2 ? "SHARED" : "MERCHANT",
       minimumAmount: "1000", maximumAmount: "50000000", expirationMinutes: i > 5 ? 60 : 30,
@@ -21,20 +21,34 @@ export async function seedBilling(db: ShopDb) {
   }
   const supplies = await db.select({ id: providerProducts.id, slug: providerProducts.externalProductId })
     .from(providerProducts).innerJoin(providers, eq(providers.id, providerProducts.providerId)).where(eq(providers.code, "demo"));
-  const fixtures = [
-    ["mono","Mono — Portfolio Template","129000"], ["forma","Forma — Dashboard UI Kit","189000"],
-    ["orbit","Orbit — 3D Icon Pack","79000"], ["launch","Launch — SaaS Starter Kit","249000"],
-    ["grid","Prinsip Grid & Layout","59000"], ["nara","Nara — Studio Template","149000"],
-    ["line","Linea — Outline Icons","49000"], ["folio","Folio — Developer Blog","99000"],
+  const fixtures: [slug: string, name: string, price: string, category: string, short: string, featured?: boolean][] = [
+    ["mono", "Mono — Portfolio Template", "129000", "template", "Portofolio monokrom untuk desainer dan fotografer.", true],
+    ["forma", "Forma — Dashboard UI Kit", "189000", "ui-kit", "Komponen dan layar dashboard analitik untuk Figma.", true],
+    ["orbit", "Orbit — 3D Icon Pack", "79000", "aset-desain", "Ikon tiga dimensi untuk halaman produk dan presentasi."],
+    ["launch", "Launch — SaaS Starter Kit", "249000", "source-code", "Fondasi aplikasi SaaS dengan aktivasi melalui email.", true],
+    ["grid", "Prinsip Grid & Layout", "59000", "e-book", "Panduan ringkas menyusun grid dan ritme halaman."],
+    ["nara", "Nara — Studio Template", "149000", "template", "Situs studio kreatif dengan halaman proyek dan kontak."],
+    ["line", "Linea — Outline Icons", "49000", "aset-desain", "Set ikon garis dengan ketebalan konsisten."],
+    ["folio", "Folio — Developer Blog", "99000", "source-code", "Blog developer dengan dukungan MDX."],
   ];
-  for (const [slug, name, sellingPrice] of fixtures) {
+  const categories: Record<string, [string, string]> = { template: ["Template", "panels"], "ui-kit": ["UI Kit", "layers"], "aset-desain": ["Aset Desain", "shapes"],
+    "source-code": ["Source Code", "code"], "e-book": ["E-book", "book"] };
+  for (const [index, [slug, name, sellingPrice, category, short, isFeatured = false]] of fixtures.entries()) {
     const sku = "SHOP-" + slug;
     if ((await db.select().from(variants).where(eq(variants.sku, sku))).length) continue;
     const email = slug === "launch";
-    await saveListing(db, {
-      category: { name: "Demo", slug: "shop-demo", isActive: true }, product: { name, slug, isActive: true },
-      variant: { name: email ? "Aktivasi email" : "Lisensi personal", sku, pricingType: "FIXED", markupValue: "0", sellingPrice, isActive: true },
-      providerProductId: supplies.find(s => s.slug === (email ? "demo-email" : "demo-key"))!.id, isActive: true,
+    const supply = supplies.find(s => s.slug === (email ? "demo-email" : Number(sellingPrice) < 85000 ? "demo-lite" : "demo-key"))!.id;
+    const listing = (variant: string, code: string, price: string, sortOrder: number) => saveListing(db, {
+      category: { name: categories[category][0], slug: category, isActive: true, sortOrder: Object.keys(categories).indexOf(category) },
+      product: { name, slug, shortDescription: short, description: short + "\n\nData contoh untuk pengujian. Lisensi yang dikirim bukan lisensi asli.", isFeatured, isActive: true },
+      variant: { name: variant, sku: code, pricingType: "FIXED", markupValue: "0", sellingPrice: price, sortOrder, isActive: true },
+      providerProductId: supply, isActive: true,
     });
+    const { productId } = await listing(email ? "Aktivasi email" : "Lisensi personal", sku, sellingPrice, 0);
+    if (slug === "forma") await listing("Lisensi tim", sku + "-team", "389000", 1);
+    await db.update(shopProducts).set({ thumbnail: `/covers/${slug}.${slug === "orbit" ? "webp" : "svg"}`, tags: [categories[category][0]], guide: email
+      ? "Buka email aktivasi, lalu ikuti petunjuk yang dikirim." : "Salin kunci lisensi dari halaman pesanan, lalu masukkan saat membuka produk.",
+      termsAndConditions: "Satu lisensi untuk satu pengguna.", publishedAt: new Date(Date.now() - index * 86400000) }).where(eq(shopProducts.id, productId));
+    await db.update(shopCategories).set({ icon: categories[category][1] }).where(eq(shopCategories.slug, category));
   }
 }

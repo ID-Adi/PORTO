@@ -1,5 +1,6 @@
+import { Suspense } from "react";
 import { Storefront } from "@/components/storefront";
 
 export default function Home() {
-  return <Storefront />;
+  return <Suspense><Storefront /></Suspense>;
 }

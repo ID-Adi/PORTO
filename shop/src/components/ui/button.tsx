@@ -22,6 +22,6 @@ type ButtonProps = ComponentProps<"button"> & {
 
 export function Button({ variant = "primary", size = "regular", type = "button", className = "", ...props }: ButtonProps) {
   return (
-    <button type={type} className={`font-medium ${variants[variant]} ${sizes[size]} ${className}`} {...props} />
+    <button type={type} className={`font-medium disabled:cursor-not-allowed disabled:opacity-50 ${variants[variant]} ${sizes[size]} ${className}`} {...props} />
   );
 }

@@ -6,9 +6,10 @@ type SearchHeroProps = {
   query: string;
   onChange: (value: string) => void;
   dialogOpen: boolean;
+  signedIn: boolean;
 };
 
-export function SearchHero({ savedOnly, query, onChange, dialogOpen }: SearchHeroProps) {
+export function SearchHero({ savedOnly, query, onChange, dialogOpen, signedIn }: SearchHeroProps) {
   const search = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -34,13 +35,13 @@ export function SearchHero({ savedOnly, query, onChange, dialogOpen }: SearchHer
           </svg>
         </h1>
         <p className="mt-[9px] mb-[22px] max-w-[60%] text-[13px] leading-[1.45] tracking-[-.015em] text-muted xs:max-w-[55%] sm:mt-2.5 sm:mb-[18px] sm:max-w-none sm:text-sm sm:leading-[1.55] md:text-[15px] lg:mt-3 lg:mb-[26px] xl:text-base">
-          {savedOnly ? "Produk pilihanmu yang tersimpan di browser ini." : "Koleksi template, UI kit, dan aset digital pilihan dari PAWA."}
+          {savedOnly ? signedIn ? "Produk pilihanmu yang tersimpan di akun ini." : "Produk pilihanmu yang tersimpan di browser ini." : "Koleksi template, UI kit, dan aset digital pilihan dari PAWA."}
         </p>
         <div className="flex h-[42px] max-w-[438px] items-center gap-3 border border-stroke bg-paper px-3 text-muted focus-within:border-ink sm:h-[46px] sm:pr-[13px] sm:pl-4">
           <Search />
           <input
             className="h-full w-0 flex-1 text-base text-ink placeholder:text-muted focus-visible:outline-none sm:text-sm"
-            ref={search} aria-label="Cari produk" placeholder="Cari produk..." value={query}
+            ref={search} aria-label="Cari produk" maxLength={120} placeholder="Cari produk..." value={query}
             onChange={event => onChange(event.target.value)}
             onKeyDown={event => { if (event.key === "Escape") onChange(""); }}
           />

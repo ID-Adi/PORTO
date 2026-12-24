@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ArrowRight, Check, Copy, RefreshCw } from "lucide-react";
-import { api, NetworkFailure, label, localDate, money, remaining, type Detail, type Summary } from "@/lib/billing";
+import { api, NetworkFailure, label, localDate, money, remaining, type Detail, type Secret, type Summary, type Unit } from "@/lib/billing";
 import { Button } from "../ui/button";
 import { input, link, panel, Row, split } from "./layout";
 
@@ -65,6 +65,31 @@ function Countdown({ expires, server, received }: { expires: string; server: str
   </div>;
 }
 
+/** Kunci diambil per unit atas permintaan pembeli. Nilainya hanya ada di memori halaman ini. */
+function Delivery({ unit }: { unit: Unit }) {
+  const [secret, setSecret] = useState<Secret>();
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  async function reveal() {
+    setBusy(true);
+    try { setSecret(await api<Secret>("deliveries/" + unit.id + "/reveal", {})); setError(""); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-3 grid gap-2 bg-subtle p-3 wrap-anywhere">
+    <div className="flex items-center justify-between gap-3 text-[13px] text-muted"><span>Unit {unit.unit}</span><span>{label(unit.status)}</span></div>
+    {unit.activationEmail && <span>Aktivasi ke {unit.activationEmail}</span>}
+    {unit.activationEta && unit.status !== "DELIVERED" && <span className="text-muted">Perkiraan {unit.activationEta}</span>}
+    {(unit.maskedKey || unit.hasInstructions) && <div className="flex flex-wrap items-center justify-between gap-3">
+      <code>{secret?.deliveredKey ?? unit.maskedKey ?? "Petunjuk aktivasi tersedia"}</code>
+      <span className="flex gap-3">{secret?.deliveredKey && <Clipboard value={secret.deliveredKey} title="lisensi" />}
+        <button className="text-xs underline" disabled={busy} onClick={() => secret ? setSecret(undefined) : void reveal()}>{busy ? "Membuka…" : secret ? "Sembunyikan" : "Tampilkan"}</button></span>
+    </div>}
+    {secret?.activationInstructions.filter(v => typeof v === "string").map((s, i) => <span key={i}>{String(s)}</span>)}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
 const scenarios = {
   SUCCESS: "Pembayaran berhasil", PENDING: "Masih menunggu", FAILED: "Pembayaran gagal", EXPIRED: "Kedaluwarsa",
   CANCELLED: "Dibatalkan", REFUNDED: "Pengembalian dana", DUPLICATE: "Webhook ganda", INVALID_SIGNATURE: "Tanda tangan salah",
@@ -108,7 +133,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
           return;
         }
         if (!["WAITING_PAYMENT","PROCESSING","PARTIALLY_COMPLETED"].includes(data.status)
-          && !data.refunds.some(r => ["APPROVED","PROCESSING"].includes(r.status))) return;
+          && !data.refunds.some(r => ["REQUESTED","APPROVED","PROCESSING"].includes(r.status))) return;
       } catch (err) {
         if (!active) return;
         setFailure((err as Error).message);
@@ -134,13 +159,14 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
     finally { setBusy(false); refresh(n => n+1); }
   }
 
-  if (failure) return <p role="alert">{failure} <button className={link} onClick={() => refresh(n => n+1)}>Coba lagi</button></p>;
+  if (failure && !snapshot) return <p role="alert">{failure} <button className={link} onClick={() => refresh(n => n+1)}>Coba lagi</button></p>;
   if (!snapshot || snapshot.data.invoiceNumber !== invoiceNumber) return <p>Memeriksa invoice…</p>;
   const { data, received } = snapshot;
   const p = data.payment;
   const waiting = data.status === "WAITING_PAYMENT";
   const paid = data.paymentStatus === "PAID";
   return <div className={split}>
+    {failure && <p role="alert" className="border-l-2 border-accent bg-subtle p-3 md:col-span-2">{failure} Data di bawah mungkin belum terbaru. <button className={link} onClick={() => refresh(n => n+1)}>Muat ulang</button></p>}
     <section className={panel}>
       <p className="font-mono text-xs wrap-anywhere text-muted">{invoiceNumber}</p>
       <h2 className="mt-3 mb-4 text-2xl">{paid && mode === "success" ? "Pembayaran berhasil" : label(data.status)}</h2>
@@ -151,14 +177,15 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
         <h3 className="font-semibold">{item.name}</h3>
         <p className="text-muted">{item.variant} × {item.quantity} · {label(item.status)}</p>
         <p className="mt-1">{money(item.subtotal)}</p>
-        {item.deliveries.map((unit, i) => <div key={i} className="mt-3 grid gap-2 bg-subtle p-3 wrap-anywhere">
-          {unit.activationEmail && <span>{unit.activationEmail}</span>}
-          {unit.activationInstructions.filter(v => typeof v === "string").map((s,j) => <span key={j}>{String(s)}</span>)}
-          {unit.deliveredKey && <div className="flex items-center justify-between gap-3">
-            <code>{unit.deliveredKey}</code><Clipboard value={unit.deliveredKey} title="lisensi" /></div>}
-        </div>)}
+        {item.quantity > 1 && <p className="mt-1 text-[13px] text-muted">{item.delivered} dari {item.quantity} unit terkirim{item.refunded > 0 && `, ${item.refunded} unit direfund`}</p>}
+        {mode === "order" && item.deliveries.map(unit => <Delivery key={unit.id} unit={unit} />)}
+        {mode === "order" && item.guide && <details className="mt-3"><summary className="cursor-pointer font-medium">Cara memakai</summary><p className="mt-2 leading-relaxed whitespace-pre-line text-muted">{item.guide}</p></details>}
+        {mode === "order" && item.terms && <details className="mt-2"><summary className="cursor-pointer font-medium">Ketentuan</summary><p className="mt-2 leading-relaxed whitespace-pre-line text-muted">{item.terms}</p></details>}
       </div>)}
       {data.refunds.map((r,i) => <Row key={i} name={"Refund · " + label(r.status)}>{money(r.amount)}</Row>)}
+      {mode === "order" && <section className="mt-5 border-t border-line pt-4"><h3 className="mb-2 font-semibold">Riwayat</h3>
+        <ol className="grid gap-1.5">{data.timeline.map((t, i) => <li key={i} className="flex flex-wrap justify-between gap-x-3"><span>{label(t.status)}</span><time className="text-muted" dateTime={t.at}>{localDate(t.at)}</time></li>)}</ol></section>}
+      {mode === "order" && data.support && <p className="mt-4 text-muted">Butuh bantuan? Kirim nomor pesanan ke <a className={link} href={"mailto:" + data.support}>{data.support}</a>. Jangan sertakan kunci lisensi.</p>}
       {mode !== "order" && <Link className={link + " mt-5"} href={"/" + path}>Detail pesanan <ArrowRight /></Link>}
       {mode === "order" && waiting && <Link className={link + " mt-5"} href={"/payment/" + invoiceNumber}>Buka pembayaran <ArrowRight /></Link>}
     </section>
