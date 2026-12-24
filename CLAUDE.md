@@ -48,7 +48,8 @@ docs: update visual direction
 ## Backend architecture
 
 Entry: `backend/src/index.ts` mounts, in order that matters:
-- `/api/auth/:path{.+}` → better-auth handler. Password-reset routes are registered as individual `app.post()` **before** the auth catch-all (a Hono sub-router would 404-intercept auth routes).
+- `/api/auth/:path{.+}` → better-auth handler.
+- `/api/account` → portfolio account routes (`src/routes/account.ts`): change password, reset password by emailed code, email verification. better-auth's own sign-up/change-password HTTP endpoints stay disabled.
 - `/api/canvas-agent` → SSE streaming for the canvas agent.
 - `/api/mcp` → MCP JSON-RPC bridge for external agents.
 - `/api/upload` → file upload; `/uploads/*` → static serve from a Docker volume.

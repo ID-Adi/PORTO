@@ -1,6 +1,6 @@
 "use client";
 
-import { LayoutDashboard, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { KeyRound, LayoutDashboard, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -95,6 +95,13 @@ export function HeaderProfileMenu() {
           >
             <LayoutDashboard className="size-3.5" aria-hidden />
             User Dashboard
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            onClick={() => router.push("/account")}
+            className="rounded-none text-[12px]"
+          >
+            <KeyRound className="size-3.5" aria-hidden />
+            Akun & Password
           </DropdownMenuItem>
           {isAdmin && (
             <DropdownMenuItem

@@ -15,9 +15,9 @@ import { ensureLiveMethods } from "./shop/billing/seed.js";
 import { startSupplierPoller } from "./shop/live.js";
 import { startRateRefresher } from "./shop/rates.js";
 import { startToolRetentionSweeper } from "./lib/tool-retention.js";
+import { createAccountRoutes } from "./routes/account.js";
 import { canvasAgentStreamRoute } from "./routes/canvas-agent-stream.js";
 import { mcpRoute } from "./routes/mcp.js";
-import { registerPasswordResetRoutes } from "./routes/password-reset.js";
 import { publicDataRoute } from "./routes/public-data.js";
 import { toolsConvertRoute } from "./routes/tools-convert.js";
 import { uploadRoute } from "./routes/upload.js";
@@ -68,15 +68,11 @@ app.use("/api/*", async (c, next) => {
   c.header("Cache-Control", "no-store");
 });
 
-// Password reset routes — MUST be registered as individual app.post()
-// (not app.route() with a sub-router) so better-auth's own /api/auth/*
-// routes still work. Hono sub-routers intercept unmatched routes with 404.
-registerPasswordResetRoutes(app);
-
 // Better-auth catch-all for all other /api/auth/* routes.
 // Uses a regex route param (Hono doesn't support ** wildcards).
 app.all("/api/auth/:path{.+}", (c) => auth.handler(c.req.raw));
 
+app.route("/api/account", createAccountRoutes(db, auth));
 app.route("/api/shop/auth", createShopAuthRoutes(db, auth));
 app.route("/api", billingRoutes(db, async headers => (await auth.api.getSession({ headers }))?.user ?? null));
 app.route("/api/canvas-agent", canvasAgentStreamRoute);

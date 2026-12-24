@@ -20,6 +20,7 @@ function safeRedirect(target: string | null): string {
 
 function LoginForm() {
   const router = useRouter();
+  const { refetch } = authClient.useSession();
   const searchParams = useSearchParams();
   const redirectTo = safeRedirect(searchParams.get("redirect"));
   const [email, setEmail] = useState("");
@@ -48,6 +49,9 @@ function LoginForm() {
         toast.error(error.message ?? "Sign-in failed");
         return;
       }
+      // Halaman tujuan membaca sesi yang sama. Tanpa menunggu, sesi lama yang
+      // masih kosong bisa melempar pengguna kembali ke login.
+      await refetch();
       toast.success("Signed in");
       router.push(redirectTo);
       router.refresh();
@@ -104,7 +108,7 @@ function LoginForm() {
                       onClick={() => router.push("/change-password")}
                       className="font-mono text-[11px] tracking-[0.12em] text-muted-foreground uppercase underline-offset-4 transition-colors hover:text-foreground hover:underline"
                     >
-                      Change password
+                      Lupa password?
                     </button>
                   </div>
                   <Button

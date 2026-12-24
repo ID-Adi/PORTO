@@ -1,12 +1,13 @@
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
+import { APIError } from "better-auth/api";
 
 export const shopOrigins = [
   "https://shop.pawa.my.id",
   ...(process.env.NODE_ENV === "production" ? [] : ["http://localhost:3001"]),
 ];
 
-const trustedOrigins = [
+export const trustedOrigins = [
   "http://localhost:3000",
   ...shopOrigins,
   ...(process.env.FRONTEND_URL?.split(",").map((s) => s.trim()) ?? []),
@@ -39,6 +40,11 @@ function resolveCookieDomain(): string | undefined {
 const cookieDomain = resolveCookieDomain();
 const isProd = process.env.NODE_ENV === "production";
 
+const isAdminEmail = (email: unknown) => {
+  const admin = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  return Boolean(admin) && typeof email === "string" && email.trim().toLowerCase() === admin;
+};
+
 export function createAuth(db: Parameters<typeof drizzleAdapter>[0]) {
   return betterAuth({
     // Direct HTTP requests must not bypass Shop verification. Server APIs
@@ -61,6 +67,29 @@ export function createAuth(db: Parameters<typeof drizzleAdapter>[0]) {
     },
     emailAndPassword: {
       enabled: true,
+      minPasswordLength: 8,
+      maxPasswordLength: 128,
+    },
+    // ADMIN_EMAIL memberi hak admin, jadi alamat itu tidak boleh didapat lewat
+    // pendaftaran atau penggantian email. Script seed memanggil API tanpa
+    // request maupun headers, sehingga tetap bisa membuat akun admin.
+    databaseHooks: {
+      user: {
+        create: {
+          before: async (data, ctx) => {
+            if (isAdminEmail(data.email) && (ctx?.request || ctx?.headers)) {
+              throw new APIError("FORBIDDEN", { message: "Email is reserved" });
+            }
+          },
+        },
+        update: {
+          before: async (data) => {
+            if (isAdminEmail(data.email)) {
+              throw new APIError("FORBIDDEN", { message: "Email is reserved" });
+            }
+          },
+        },
+      },
     },
     trustedOrigins,
     advanced: {

@@ -9,6 +9,7 @@ import {
   BookOpen,
   Briefcase,
   FolderKanban,
+  KeyRound,
   LayoutDashboard,
   LayoutList,
   Link2,
@@ -51,6 +52,7 @@ const navItems = [
   { href: "/admin/mcp", label: "MCP", icon: Network },
   { href: "/admin/ai-settings", label: "AI Settings", icon: Bot },
   { href: "/admin/site-settings", label: "Site Settings", icon: Settings },
+  { href: "/account", label: "Akun & Password", icon: KeyRound },
 ];
 
 function NavList({

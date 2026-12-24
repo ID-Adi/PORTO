@@ -4,6 +4,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 
 import { auth } from "../auth/index.js";
+import { isAdmin } from "../shop/permissions.js";
 import { db } from "../db/index.js";
 import { media } from "../db/schema/index.js";
 import { publicUrl } from "../lib/public-url.js";
@@ -27,7 +28,7 @@ const ALLOWED_MIME = new Set([
  * di Vercel karena filesystem read-only). Backend di VPS punya volume Docker
  * `porto_uploads` mounted ke `/app/public/uploads` sebagai persistensi.
  *
- * Auth: Better-Auth session via cookie + admin email check (sama pattern
+ * Auth: Better-Auth session via cookie + cek admin (aturan sama
  * dengan `protectedProcedure` di `backend/src/trpc/init.ts:17-26`).
  */
 export const uploadRoute = new Hono().post("/", async (c) => {
@@ -35,8 +36,7 @@ export const uploadRoute = new Hono().post("/", async (c) => {
   if (!session?.user) {
     return c.json({ error: "Unauthorized" }, 401);
   }
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (adminEmail && session.user.email !== adminEmail) {
+  if (!isAdmin(session.user)) {
     return c.json({ error: "Forbidden" }, 403);
   }
 

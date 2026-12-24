@@ -19,7 +19,7 @@
     "mcp:stdio": "tsx --env-file=.env src/mcp/stdio.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "node --import tsx --test src/shop/tests/*.test.ts",
+    "test": "node --import tsx --test src/shop/tests/*.test.ts src/routes/tests/*.test.ts",
     "db:seed:shop": "node --env-file=.env --import tsx src/scripts/seed-shop.ts",
     "shop:work": "node --env-file=.env --import tsx src/scripts/shop-worker.ts"
   },

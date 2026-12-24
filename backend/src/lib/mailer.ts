@@ -29,19 +29,23 @@ function transporter(): Transporter {
 
 type SendMailArgs = {
   to: string;
+  /** Mengganti nama pengirim saja. Alamat tetap dari SMTP_FROM supaya lolos DMARC. */
+  fromName?: string;
   subject: string;
   messageId?: string;
   text: string;
+  html?: string;
 };
 
-export async function sendMail({ to, subject, text, messageId }: SendMailArgs): Promise<void> {
+export async function sendMail({ to, fromName, subject, text, html, messageId }: SendMailArgs): Promise<void> {
   const from = process.env.SMTP_FROM ?? process.env.SMTP_USER!;
 
   await transporter().sendMail({
-    from,
+    from: fromName ? { name: fromName, address: from.match(/<([^<>]+)>/)?.[1] ?? from } : from,
     to,
     subject,
     messageId,
     text,
+    html,
   });
 }

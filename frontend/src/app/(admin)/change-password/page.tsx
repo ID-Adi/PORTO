@@ -1,51 +1,66 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Mail } from "lucide-react";
-import { toast } from "sonner";
+import { ArrowLeft } from "lucide-react";
 
-import { BACKEND_URL } from "@/lib/backend-url";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { accountRequest } from "@/features/account/account-api";
+import {
+  CodeField,
+  FormError,
+  newPasswordError,
+  PASSWORD_MIN,
+  PasswordField,
+  useCooldown,
+} from "@/features/account/account-fields";
 
-function SendCodeForm() {
+const CODE_LENGTH = 8;
+
+/** Reset password tanpa login. Email, kode, dan password tidak pernah masuk URL. */
+export default function ResetPasswordPage() {
   const router = useRouter();
+  const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
+  const [code, setCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [cooldown, startCooldown] = useCooldown();
 
-  async function onSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function sendCode() {
     setPending(true);
-    try {
-      const res = await fetch(`${BACKEND_URL}/api/auth/send-reset-code`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: email.trim() }),
-      });
+    const result = await accountRequest("reset-code", { email });
+    setPending(false);
+    setError(result.error);
+    if (result.error) return;
+    setCode("");
+    setStep("code");
+    startCooldown();
+  }
 
-      const body = (await res.json()) as {
-        success?: boolean;
-        message?: string;
-        error?: string;
-      };
+  async function savePassword() {
+    const invalid = newPasswordError(newPassword, confirmation);
+    setError(invalid);
+    if (invalid) return;
+    setPending(true);
+    const result = await accountRequest("reset-password", {
+      email,
+      code,
+      newPassword,
+    });
+    setPending(false);
+    setError(result.error);
+    if (!result.error) router.push("/login?reset=success");
+  }
 
-      if (!res.ok || body.error) {
-        toast.error(body.error ?? "Gagal mengirim kode");
-        return;
-      }
-
-      toast.success(body.message ?? "Kode verifikasi telah dikirim");
-      router.push(
-        `/change-password/verify?email=${encodeURIComponent(email.trim())}`,
-      );
-    } catch {
-      toast.error("Tidak dapat terhubung ke server");
-    } finally {
-      setPending(false);
-    }
+  function onSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void (step === "email" ? sendCode() : savePassword());
   }
 
   return (
@@ -54,51 +69,101 @@ function SendCodeForm() {
         <section className="min-h-[calc(100vh-5rem)] border-x border-line">
           <div className="grid min-h-[calc(100vh-5rem)] place-items-center px-4 py-12">
             <div className="w-full max-w-sm border border-line bg-background">
-              {/* Header */}
-              <div className="border-b border-line p-6 text-center">
-                <div className="mx-auto mb-3 flex size-10 items-center justify-center border border-line bg-muted/40">
-                  <Mail className="size-5" />
-                </div>
-                <h1 className="font-mono text-xl font-semibold tracking-[0.08em] uppercase">
-                  Change Password
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground">
-                  Masukkan email Anda untuk menerima kode verifikasi.
+              <div className="border-b border-line p-6">
+                <h1 className="text-xl font-semibold">Reset password</h1>
+                <p
+                  className="mt-2 text-sm break-words text-muted-foreground"
+                  aria-live="polite"
+                >
+                  {step === "email"
+                    ? "Masukkan email akunmu untuk menerima kode."
+                    : `Jika ${email} terdaftar, kode dikirim ke sana dan berlaku 10 menit. Periksa juga folder spam.`}
                 </p>
               </div>
 
-              {/* Form */}
               <form onSubmit={onSubmit} className="space-y-4 p-6">
-                <div className="space-y-1.5">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    placeholder="anda@example.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                  />
-                </div>
-
+                {step === "email" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="email">Email</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      autoComplete="username"
+                      required
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value.trim())}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <CodeField
+                      id="reset-code"
+                      length={CODE_LENGTH}
+                      value={code}
+                      onChange={setCode}
+                    />
+                    <PasswordField
+                      id="new-password"
+                      label="Password baru"
+                      hint={`Minimal ${PASSWORD_MIN} karakter.`}
+                      autoComplete="new-password"
+                      value={newPassword}
+                      onChange={setNewPassword}
+                    />
+                    <PasswordField
+                      id="confirm-password"
+                      label="Ulangi password baru"
+                      autoComplete="new-password"
+                      value={confirmation}
+                      onChange={setConfirmation}
+                    />
+                  </>
+                )}
+                <FormError message={error} />
                 <Button
                   type="submit"
-                  disabled={pending}
-                  className="w-full rounded-none font-mono text-[12px] tracking-[0.12em] uppercase"
+                  disabled={
+                    pending || (step === "code" && code.length !== CODE_LENGTH)
+                  }
+                  className="w-full rounded-none"
                 >
-                  {pending ? "Mengirim…" : "Kirim Kode Verifikasi"}
+                  {step === "email" ? "Kirim kode" : "Simpan password baru"}
                 </Button>
+                {step === "code" && (
+                  <div className="flex flex-wrap justify-between gap-2">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setStep("email");
+                        setError(null);
+                      }}
+                    >
+                      Ganti email
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      disabled={pending || cooldown > 0}
+                      onClick={sendCode}
+                    >
+                      {cooldown > 0
+                        ? `Kirim ulang dalam ${cooldown} dtk`
+                        : "Kirim ulang kode"}
+                    </Button>
+                  </div>
+                )}
               </form>
 
-              {/* Footer */}
-              <div className="border-t border-line p-4 text-center">
+              <div className="border-t border-line p-4">
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 font-mono text-[11px] tracking-[0.12em] text-muted-foreground uppercase underline-offset-4 transition-colors hover:text-foreground hover:underline"
+                  className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
                 >
-                  <ArrowLeft className="size-3" />
-                  Kembali ke Login
+                  <ArrowLeft className="size-3.5" aria-hidden />
+                  Kembali ke login
                 </Link>
               </div>
             </div>
@@ -106,19 +171,5 @@ function SendCodeForm() {
         </section>
       </div>
     </main>
-  );
-}
-
-export default function ChangePasswordPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center text-sm text-muted-foreground">
-          Loading…
-        </div>
-      }
-    >
-      <SendCodeForm />
-    </Suspense>
   );
 }
