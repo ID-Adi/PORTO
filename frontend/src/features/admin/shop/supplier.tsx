@@ -48,10 +48,18 @@ function Card({p}:{p:Item}) {
       <td><Badge status={l.status}/>{l.error && <p className={muted}>{explain(l.error)}</p>}</td><td>{l.total}</td><td>{l.created}</td><td>{l.priceChanges}</td><td>{l.missing}</td><td>{l.durationMs===null?"—":l.durationMs+" ms"}</td></tr>)}</Table></div></details>
     {history && <History p={p} close={()=>show(false)}/>}</section>;
 }
+/** Baris ProdSeller baru dibuat oleh aktivasi pertama, jadi tombolnya harus ada sebelum kartunya. */
+function Activate() {
+  const {data,error} = useAdmin<{configured:boolean}>("prodseller");
+  const save = useSave(undefined,"ProdSeller aktif");
+  if (!data) return <State error={error}/>;
+  return <section className={box+" flex flex-wrap items-center justify-between gap-3"}><div><h2 className={heading}>ProdSeller</h2><p className={muted}>{data.configured?"Kunci tersedia. Aktifkan akses untuk membaca saldo dan katalog.":"Atur PRODSELLER_API_KEY di backend, lalu mulai ulang backend."}</p></div>
+    <Button disabled={!data.configured || save.isPending} onClick={()=>save.mutate({path:"prodseller/configure",body:{active:true}})}>Aktifkan akses baca</Button></section>;
+}
 function Overview() {
   const {data,error} = useAdmin<ShopAdminData["suppliers"]>("suppliers");
   if (!data) return <State error={error}/>;
-  return <div className="grid gap-4"><p className={muted}>Pembelian nyata ke ProdSeller tetap mati. Halaman ini hanya membaca saldo dan katalog.</p>{data.suppliers.map(p=><Card key={p.id} p={p}/>)}{!data.suppliers.length && <p className={box}>Belum ada supplier. Aktifkan setelah kunci tersedia di backend.</p>}</div>;
+  return <div className="grid gap-4"><p className={muted}>Pembelian nyata ke ProdSeller tetap mati. Halaman ini hanya membaca saldo dan katalog.</p>{data.suppliers.map(p=><Card key={p.id} p={p}/>)}{!data.suppliers.some(p=>p.code==="prodseller") && <Activate/>}</div>;
 }
 
 function SupplyDetail({id,close}:{id:number;close:()=>void}) {
