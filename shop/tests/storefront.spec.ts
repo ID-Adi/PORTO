@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
+import { textParts } from "../src/lib/links";
 
 // Butuh backend demo yang sudah di-seed, worker, dan server Shop. Lihat README bagian Pemeriksaan.
 const cards = (page: Page) => page.getByRole("region", { name: "Daftar produk" }).getByRole("article");
@@ -210,4 +211,13 @@ test("account modal registers with OTP, restores session, rotates password and s
   const persisted = await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
   expect(persisted).not.toContain(password);
   expect(persisted).not.toContain(email);
+});
+
+test("links in product text keep their address and leave punctuation and unsafe schemes as text", () => {
+  const links = (text: string) => textParts(text).flatMap(p => typeof p === "string" ? [] : [p.label]);
+  expect(links("Buka https://a.example/x?y=1. Lalu (http://b.example/z), selesai")).toEqual(["https://a.example/x?y=1", "http://b.example/z"]);
+  expect(links("https://a.example/wiki/A_(b)")).toEqual(["https://a.example/wiki/A_(b)"]);
+  expect(links("javascript:alert(1) data:text/html,x https:// ftp://a.example")).toEqual([]);
+  const text = "Langkah:\nhttps://a.example/\nSelesai";
+  expect(textParts(text).map(p => typeof p === "string" ? p : p.label).join("")).toBe(text);
 });

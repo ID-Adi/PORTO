@@ -12,10 +12,18 @@ export type Detail = Summary & {
   support: string | null; timeline: { status: string; at: string }[];
   lines: { id: number; name: string; variant: string; quantity: number; subtotal: string; status: string; slug: string;
     delivered: number; refunded: number; guide: string | null; terms: string | null; deliveries: Unit[] }[];
-  payment: { id: number; status: string; method: string; paymentMethodId: number; simulator: boolean;
+  payment: { id: number; status: string; method: string; paymentMethodId: number; simulator: boolean; canCancel: boolean; paymentUrl: string | null;
     expiredAt: string; customerFee: string; totalAmount: string; paymentInstructions: string;
     qrCode: string | null; virtualAccountNumber: string | null } | null;
 };
+
+/** Kode kanal gateway menjadi nama yang dikenal pembeli. */
+export function methodName(code: string) {
+  if (code === "VIRTUAL_ACCOUNT_BANK_SYARIAH_MANDIRI") return "BSI Virtual Account";
+  const bank = /^VIRTUAL_ACCOUNT_(?:BANK_)?([A-Z]+)$/.exec(code)?.[1];
+  if (!bank) return code;
+  return (bank.length > 4 ? bank[0] + bank.slice(1).toLowerCase() : bank) + " Virtual Account";
+}
 
 const errors: Record<string, string> = {
   UNAUTHORIZED: "Sesi berakhir. Masuk kembali untuk melanjutkan.",

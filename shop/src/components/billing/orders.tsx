@@ -4,9 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, Check, Copy, RefreshCw } from "lucide-react";
-import { api, NetworkFailure, label, localDate, money, remaining, type Detail, type Secret, type Summary, type Unit } from "@/lib/billing";
+import { ArrowRight, Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
+import { api, NetworkFailure, label, localDate, methodName, money, remaining, type Detail, type Secret, type Summary, type Unit } from "@/lib/billing";
 import { Button } from "../ui/button";
+import { LinkedText } from "../ui/linked-text";
 import { input, link, panel, Row, split } from "./layout";
 
 export function Orders() {
@@ -179,8 +180,8 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
         <p className="mt-1">{money(item.subtotal)}</p>
         {item.quantity > 1 && <p className="mt-1 text-[13px] text-muted">{item.delivered} dari {item.quantity} unit terkirim{item.refunded > 0 && `, ${item.refunded} unit direfund`}</p>}
         {mode === "order" && item.deliveries.map(unit => <Delivery key={unit.id} unit={unit} />)}
-        {mode === "order" && item.guide && <details className="mt-3"><summary className="cursor-pointer font-medium">Cara memakai</summary><p className="mt-2 leading-relaxed whitespace-pre-line text-muted">{item.guide}</p></details>}
-        {mode === "order" && item.terms && <details className="mt-2"><summary className="cursor-pointer font-medium">Ketentuan</summary><p className="mt-2 leading-relaxed whitespace-pre-line text-muted">{item.terms}</p></details>}
+        {mode === "order" && item.guide && <details className="mt-3"><summary className="cursor-pointer font-medium">Cara memakai</summary><p className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-line text-muted"><LinkedText text={item.guide} /></p></details>}
+        {mode === "order" && item.terms && <details className="mt-2"><summary className="cursor-pointer font-medium">Ketentuan</summary><p className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-line text-muted"><LinkedText text={item.terms} /></p></details>}
       </div>)}
       {data.refunds.map((r,i) => <Row key={i} name={"Refund · " + label(r.status)}>{money(r.amount)}</Row>)}
       {mode === "order" && <section className="mt-5 border-t border-line pt-4"><h3 className="mb-2 font-semibold">Riwayat</h3>
@@ -190,7 +191,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
       {mode === "order" && waiting && <Link className={link + " mt-5"} href={"/payment/" + invoiceNumber}>Buka pembayaran <ArrowRight /></Link>}
     </section>
     {p && <fieldset disabled={busy} className={panel + " disabled:opacity-70"}>
-      <Row name="Metode">{p.method}</Row>
+      <Row name="Metode">{methodName(p.method)}</Row>
       <Row name="Subtotal">{money(data.subtotal)}</Row>
       <Row name="Diskon">−{money(data.discount)}</Row>
       <Row name="Biaya admin">{money(p.customerFee)}</Row>
@@ -203,10 +204,11 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
           <code>{p.virtualAccountNumber ?? p.qrCode}</code><Clipboard value={(p.virtualAccountNumber ?? p.qrCode)!} title="nomor pembayaran" />
         </div>}
         <p className="my-4 leading-relaxed text-muted">{p.paymentInstructions}</p>
-        <Button size="full" onClick={() => action("payments/" + p.id + "/check-status")}><RefreshCw />Cek status</Button>
-        <Button size="full" variant="secondary" onClick={() => {
+        {p.paymentUrl && <a href={p.paymentUrl} className="mb-2 flex h-11 w-full items-center justify-center bg-ink px-[15px] font-medium text-paper hover:bg-ink/85">Bayar di DOKU <ExternalLink /></a>}
+        <Button size="full" variant={p.paymentUrl ? "outline" : "primary"} onClick={() => action("payments/" + p.id + "/check-status")}><RefreshCw />Cek status</Button>
+        {p.canCancel && <Button size="full" variant="secondary" onClick={() => {
           if (window.confirm("Batalkan pesanan ini?")) void action("orders/" + data.id + "/cancel");
-        }}>Batalkan pesanan</Button>
+        }}>Batalkan pesanan</Button>}
       </div>}
       {["FAILED","EXPIRED"].includes(data.status) && <Button className="mt-4" size="full" onClick={() => action("orders/" + data.id + "/retry-payment",
         { paymentMethodId: p.paymentMethodId, idempotencyKey: crypto.randomUUID() })}>Coba bayar lagi</Button>}
