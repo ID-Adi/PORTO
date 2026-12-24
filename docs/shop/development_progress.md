@@ -5,7 +5,7 @@
 ## Checkpoint aktif
 
 - **Status** — IMPLEMENTATION_COMPLETE_WITH_EXTERNAL_BLOCKERS. 53 tugas COMPLETED, 2 BLOCKED.
-- **Terhambat** — [P1-005](#p1-005-bukti) menunggu kunci baca ProdSeller. [P5-002](#p5-002-bukti) menunggu pilihan gateway dan akses sandbox.
+- **Terhambat** — [P1-005](#p1-005-bukti) menunggu kunci baca ProdSeller. [P5-002](#p5-002-bukti) menunggu akun dan key sandbox DOKU.
 - **Berikutnya** — Sediakan salah satu akses di atas. Tidak ada pekerjaan internal yang tertunda dari 55 tugas ini.
 - **Kondisi kerja** — Perubahan belum di-commit. HEAD tetap `9fdf895`.
 
@@ -377,9 +377,10 @@ COMPLETED · MOCK_VERIFIED
 
 BLOCKED · EXTERNALLY_BLOCKED
 
-- **Implementasi** — Kontrak, skema dan UI siap menerima adapter.
-- **Bukti** — Tidak ada uji sandbox
-- **Batas** — **Pemilik:** owner toko. **Perlu:** pilihan provider, akun sandbox, kredensial di server dan URL callback publik. **Dampak:** tidak ada pembayaran nyata
+- **Implementasi** — Adapter DOKU Checkout sandbox di `backend/src/shop/billing/doku.ts`. Pembayaran di halaman DOKU, notifikasi bertanda tangan, dan cek status lewat server.
+- **Bukti** — `backend/src/shop/tests/doku.test.ts` dengan server DOKU tiruan yang memeriksa tanda tangan menurut dokumentasi
+- **Batas** — **Pemilik:** owner toko. **Perlu:** akun DOKU dan key sandbox di server. Belum diuji ke sandbox asli. Refund dan pembatalan lewat API tidak didukung adapter ini. Alamat produksi DOKU belum dipasang
+- **Webhook** — `POST /api/shop/payments/webhooks/doku`. Path ini ikut ditandatangani dan harus sama dengan Notification URL di dashboard
 
 ### P5-003 bukti
 

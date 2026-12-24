@@ -64,7 +64,8 @@ export async function reconcile(db: ShopDb, attempt: Payment, source: string, ca
       const lines = await tx.select({ id: orderItems.id, provider: providers.code }).from(orderItems)
         .innerJoin(providerOrders, eq(providerOrders.orderItemId, orderItems.id))
         .innerJoin(providers, eq(providers.id, providerOrders.providerId)).where(eq(orderItems.orderId, order.id));
-      if (!lines.length || (p.paymentGateway === "mock" && lines.some(l => l.provider !== "demo"))) throw Error("DISABLED");
+      if (!lines.length || lines.some(l => l.provider !== "demo")) throw Error("DISABLED");
+      // Semua gateway yang ada hanya untuk uji, jadi pembayarannya tidak boleh memicu supplier asli.
       // Durable outbox. One job per order item, created at checkout with a permanent upstream key.
       await tx.update(orderItems).set({ status: "READY" }).where(eq(orderItems.orderId, order.id));
       await tx.update(providerOrders).set({ status: "READY", nextRetryAt: now }).where(and(
@@ -87,7 +88,8 @@ export async function processEvent(db: ShopDb, id: number) {
   try {
     if (!p || !p.externalPaymentId) throw Error("WAITING");
     if (p.totalAmount !== data.amount || p.externalPaymentId !== data.externalId || p.currency !== data.currency) throw Error("MISMATCH");
-    await reconcile(db, p, "webhook");
+    const checked = await reconcile(db, p, "webhook");
+    if (row.eventType === "PAID" && !checked.paidAt && gateway(db, p.paymentGateway).capabilities.delayedStatus) throw Error("WAITING");
     await db.update(webhooks).set({ ...fields, processingStatus: "DONE", processedAt: new Date(), retryAt: null, errorMessage: null }).where(where);
   } catch (err) {
     const invalid = err instanceof Error && err.message === "MISMATCH";
@@ -111,7 +113,7 @@ export async function webhook(db: ShopDb, code: string, raw: string, headers: He
     }).onConflictDoNothing();
     throw Error("SIGNATURE");
   }
-  const e = api.parseWebhook(raw);
+  const e = api.parseWebhook(raw, headers);
   if (Math.abs(Date.now() - e.timestamp) > 300000) throw Error("STALE");
   const { reference, externalId, amount, currency } = e;
   const [entry] = await db.insert(webhooks).values({

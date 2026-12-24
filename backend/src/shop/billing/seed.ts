@@ -3,6 +3,7 @@ import { gateways, methods, providerProducts, providers, shopCategories, shopPro
 import { saveListing } from "../catalog.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
+import { dokuMethods } from "./doku.js";
 import { codes } from "./gateway.js";
 
 export async function seedBilling(db: ShopDb) {
@@ -19,6 +20,10 @@ export async function seedBilling(db: ShopDb) {
       minimumAmount: "1000", maximumAmount: "50000000", expirationMinutes: i > 5 ? 60 : 30,
     }).onConflictDoNothing();
   }
+  // Tidak tampil di checkout sampai key sandbox diisi.
+  await db.insert(gateways).values({ name: "DOKU Sandbox", code: "doku", isActive: true, isSandbox: true, priority: 10, credentialReference: "DOKU_SANDBOX_SECRET_KEY" }).onConflictDoNothing();
+  const [doku] = await db.select().from(gateways).where(eq(gateways.code, "doku"));
+  await db.insert(methods).values(dokuMethods.map((m, i) => ({ ...m, name: m.name + " (DOKU sandbox)", paymentGatewayId: doku.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
   const supplies = await db.select({ id: providerProducts.id, slug: providerProducts.externalProductId })
     .from(providerProducts).innerJoin(providers, eq(providers.id, providerProducts.providerId)).where(eq(providers.code, "demo"));
   const fixtures: [slug: string, name: string, price: string, category: string, short: string, featured?: boolean][] = [

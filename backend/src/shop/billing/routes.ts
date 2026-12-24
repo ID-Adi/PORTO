@@ -56,7 +56,8 @@ function customerPayment(p: Payment) {
   return { id: p.id, method: p.paymentMethod, paymentMethodId: p.paymentMethodId, status: p.status,
     totalAmount: p.totalAmount, customerFee: p.customerFee, expiredAt: p.expiredAt, paidAt: p.paidAt,
     paymentInstructions: p.paymentInstructions, qrCode: p.qrCode, virtualAccountNumber: p.virtualAccountNumber,
-    paymentUrl: p.paymentUrl, simulator: p.paymentGateway === "mock" && demoEnabled() };
+    paymentUrl: p.paymentUrl, simulator: p.paymentGateway === "mock" && demoEnabled(),
+    canCancel: p.paymentGateway === "mock" };
 }
 
 export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport: typeof fetch = fetch) {

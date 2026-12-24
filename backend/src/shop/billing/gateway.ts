@@ -5,6 +5,7 @@ import { mockLedger, type payments } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
 import { guardEffect, type Origin } from "../config.js";
+import { DokuGateway, dokuConfigured } from "./doku.js";
 import { calculateFee } from "./money.js";
 
 export type Payment = typeof payments.$inferSelect;
@@ -14,9 +15,10 @@ export const eventDto = z.strictObject({
   status: z.enum(["PENDING","PAID","FAILED","EXPIRED","CANCELLED","REFUNDED","PARTIALLY_REFUNDED"]),
 });
 export type Event = z.infer<typeof eventDto>;
-type Receipt = Omit<Event, "eventId" | "timestamp"> & { paidAt: Date | null; credited: string };
+export type Receipt = Omit<Event, "eventId" | "timestamp"> & { paidAt: Date | null; credited: string };
 export interface PaymentGateway {
-  capabilities: { cancel: boolean; refund: boolean; partialRefund: boolean; webhook: boolean; settlement: boolean; refundReplaySafe: boolean };
+  capabilities: { cancel: boolean; refund: boolean; partialRefund: boolean; webhook: boolean; settlement: boolean; refundReplaySafe: boolean;
+    /** API status bisa tertinggal beberapa saat dari notifikasi. */ delayedStatus: boolean };
   getPaymentMethods(): Promise<string[]>;
   calculateFee: typeof calculateFee;
   createPayment(payment: Payment): Promise<{
@@ -24,7 +26,7 @@ export interface PaymentGateway {
   }>;
   getPaymentStatus(payment: Payment): Promise<Receipt>;
   verifyWebhook(raw: string, headers: Headers): boolean;
-  parseWebhook(raw: string): Event;
+  parseWebhook(raw: string, headers: Headers): Event;
   cancelPayment(payment: Payment): Promise<void>;
   refundPayment(payment: Payment, amount: string, key: string): Promise<string>;
   /** null berarti gateway memastikan refund dengan kunci ini belum pernah dibuat. */
@@ -40,7 +42,7 @@ export function mockSignature(raw: string) {
 }
 
 export class MockPaymentGateway implements PaymentGateway {
-  capabilities = { cancel: true, refund: true, partialRefund: true, webhook: true, settlement: false, refundReplaySafe: true };
+  capabilities = { cancel: true, refund: true, partialRefund: true, webhook: true, settlement: false, refundReplaySafe: true, delayedStatus: false };
   constructor(private db: ShopDb) { mockSignature(""); }
   calculateFee = calculateFee;
   async getPaymentMethods() { return codes; }
@@ -99,14 +101,16 @@ export class MockPaymentGateway implements PaymentGateway {
 }
 
 // Register new strategies here only after validating their documented API and signature scheme.
-const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db) };
+const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db) };
+// Keduanya hanya untuk uji. Gateway live belum ada.
+const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: dokuConfigured };
 export function gatewayAvailable(code: string, sandbox: boolean) {
-  return Object.hasOwn(adapters, code) && (code !== "mock" || (sandbox && demoEnabled()));
+  return Object.hasOwn(adapters, code) && sandbox && usable[code]();
 }
 
 export function gateway(db: ShopDb, code: string) {
-  if (!Object.hasOwn(adapters, code) || (code === "mock" && !demoEnabled())) throw Error("DISABLED");
+  if (!Object.hasOwn(adapters, code) || !usable[code]()) throw Error("DISABLED");
   return adapters[code](db);
 }
 
-export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : "live");
+export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : code === "doku" ? "sandbox" : "live");

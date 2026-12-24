@@ -11,6 +11,8 @@ const schema = z.object({
   SHOP_SYNC_INTERVAL_MINUTES: z.coerce.number().int().min(1).max(10080).default(60),
   SHOP_MOCK_WEBHOOK_SECRET: z.string().optional(), SHOP_ENCRYPTION_KEY: z.string().optional(),
   PRODSELLER_API_KEY: z.string().optional(),
+  DOKU_SANDBOX_CLIENT_ID: z.string().optional(), DOKU_SANDBOX_SECRET_KEY: z.string().optional(),
+  SHOP_STOREFRONT_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3001"),
 });
 export type Origin = "DEMO" | "SANDBOX" | "LIVE";
 
@@ -35,13 +37,14 @@ export function assertShopConfig(source: NodeJS.ProcessEnv = process.env) {
   if (demo && (env.SHOP_MOCK_WEBHOOK_SECRET?.length ?? 0) < 32) reject.push("SHOP_MOCK_WEBHOOK_SECRET");
   if (demo && !/^[a-f\d]{64}$/i.test(env.SHOP_ENCRYPTION_KEY ?? "")) reject.push("SHOP_ENCRYPTION_KEY");
   if (env.SHOP_ENCRYPTION_KEY && env.SHOP_ENCRYPTION_KEY === env.SHOP_MOCK_WEBHOOK_SECRET) reject.push("SHOP_KEYS_REUSED");
+  if (Boolean(env.DOKU_SANDBOX_CLIENT_ID) !== Boolean(env.DOKU_SANDBOX_SECRET_KEY)) reject.push("DOKU_SANDBOX_INCOMPLETE");
   if (reject.length) throw Error("SHOP_CONFIG_UNSAFE:" + reject.join(","));
   return { demo };
 }
 
 export type Effect = "purchase" | "payment" | "refund";
 // Satu gerbang untuk semua efek. Asal transaksi harus sama dengan mode proses.
-export function guardEffect(effect: Effect, origin: string, target: "mock" | "live") {
+export function guardEffect(effect: Effect, origin: string, target: "mock" | "sandbox" | "live") {
   const { demo } = shopConfig();
-  if (!demo || origin !== "DEMO" || target !== "mock") throw Error("EFFECT_BLOCKED:" + effect);
+  if (!demo || origin !== "DEMO" || !(target === "mock" || (target === "sandbox" && effect === "payment"))) throw Error("EFFECT_BLOCKED:" + effect);
 }
