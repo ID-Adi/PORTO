@@ -48,7 +48,7 @@ function Alerts() {
   const alerts = useAdmin<ShopAdminData["alerts"]>("alerts?history="+history);
   const save = useSave(undefined,"Peringatan ditandai");
   const go = (kind: string) => {
-    const target: Record<string,[string,string?]> = { LOW_BALANCE:["supplier"], BALANCE_DIFFERENCE:["supplier"], RATE_REQUIRED:["produk","kurs"], RATE_STALE:["produk","kurs"], LOW_MARGIN:["produk"], PRICE_INCREASE:["produk"],
+    const target: Record<string,[string,string?]> = { LOW_BALANCE:["supplier"], BALANCE_DIFFERENCE:["supplier"], RATE_REQUIRED:["produk","kurs"], RATE_STALE:["produk","kurs"], RATE_JUMP:["produk","kurs"], RATE_SOURCE:["produk","kurs"], LOW_MARGIN:["produk"], PRICE_INCREASE:["produk"],
       SETTLEMENT_LATE:["keuangan","settlement"], SETTLEMENT_DIFFERENCE:["keuangan","settlement"], REFUND_RATIO:["pembayaran","refund"], FULFILLMENT_STUCK:["pengaturan","operasional"], TRANSACTION_DIFFERENCE:["pengaturan","operasional"] };
     const [tab,view] = target[kind] ?? ["pesanan"];
     url.set({tab,view,...(kind==="MANUAL_REVIEW" && {status:"MANUAL_REVIEW"})},{reset:true});

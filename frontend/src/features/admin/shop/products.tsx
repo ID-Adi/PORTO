@@ -156,9 +156,9 @@ function Simulator() {
 function Rates() {
   const {data,error} = useAdmin<ShopAdminData["rates"]>("rates");
   const save = useSave(undefined,"Kurs diperbarui");
-  return <Section title="Kurs USDT" note="Berlaku untuk pesanan baru. Pesanan lama tetap memakai kurs saat dibuat."><form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={e=>{ e.preventDefault(); const form = e.currentTarget; save.mutate({path:"rates",body:{rate:values(form).rate}},{onSuccess:()=>form.reset()}); }}>
-    <Field label="1 USDT dalam IDR"><input name="rate" className={input} inputMode="decimal" required pattern="[0-9]+([.][0-9]+)?" placeholder="16250"/></Field><Button type="submit" disabled={save.isPending}>Simpan kurs</Button></form>
-    {!data?<State error={error}/>:<Table label="Riwayat kurs" head={["Berlaku sejak","Kurs","Sumber"]} empty="Belum ada kurs. Produk tidak bisa dijual.">{data.map(r=><tr key={r.id}><td>{when(r.effectiveAt,true)}</td><td>Rp{compact(r.rate)}</td><td>{r.source}</td></tr>)}</Table>}</Section>;
+  return <Section title="Kurs USDT" note="Diperbarui otomatis tiap jam dari Indodax, cadangan CoinGecko. Kurs manual berlaku sampai pembaruan berikutnya. Atur di Pengaturan."><form className="mb-4 flex flex-wrap items-end gap-2" onSubmit={e=>{ e.preventDefault(); const form = e.currentTarget; save.mutate({path:"rates",body:{rate:values(form).rate}},{onSuccess:()=>form.reset()}); }}>
+    <Field label="1 USDT dalam IDR"><input name="rate" className={input} inputMode="decimal" required pattern="[0-9]+([.][0-9]+)?" placeholder="18500"/></Field><Button type="submit" disabled={save.isPending}>Simpan kurs</Button></form>
+    {!data?<State error={error}/>:<Table label="Riwayat kurs" head={["Berlaku sejak","Kurs","Sumber"]} empty="Belum ada kurs. Produk tidak bisa dijual.">{data.map(r=><tr key={r.id}><td>{when(r.effectiveAt,true)}</td><td>Rp{compact(r.rate)}</td><td>{{admin:"Manual",indodax:"Indodax",coingecko:"CoinGecko"}[r.source] ?? r.source}</td></tr>)}</Table>}</Section>;
 }
 export function Products() {
   const view = useUrl().get("view"), can = useCan();
