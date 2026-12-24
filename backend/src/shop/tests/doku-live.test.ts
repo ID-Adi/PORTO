@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { after, before, beforeEach, test } from "node:test";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import * as schema from "../../db/schema/index.js";
 import { createInvoice } from "../billing/checkout.js";
 import { gateway, gatewayAvailable } from "../billing/gateway.js";
@@ -29,11 +29,13 @@ function sign(id: string, at: string, target: string, body?: string) {
   return "HMACSHA256=" + createHmac("sha256", secret).update(text).digest("base64");
 }
 const sales = new Map<string, { amount: number; status: string; date: string }>();
+let inactive = false;
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string, init: RequestInit) => {
   const url = new URL(input), h = new Headers(init.headers), body = init.body as string | undefined;
   assert.equal(url.origin, "https://api.doku.com");
   assert.equal(h.get("signature"), sign(h.get("request-id")!, h.get("request-timestamp")!, url.pathname, body));
+  if (body && inactive) return Response.json({ message: ["PAYMENT CHANNEL IS INACTIVE"] }, { status: 400 });
   if (body) {
     const { order } = JSON.parse(body);
     sales.set(order.invoice_number, { amount: order.amount, status: "PENDING", date: "" });
@@ -129,6 +131,25 @@ test("an admin delivers by hand once, the buyer opens it, and the books carry th
   assert.match(mails.find(m => m.to === "staff@example.org")!.text, /menunggu dikirim[^]*admin\/shop/);
   assert.ok(mails.some(m => m.to === buyer.email && /Produk sudah siap/.test(m.text)));
   assert.doesNotMatch(JSON.stringify(mails), /pw1|pw2/);
+});
+
+test("a bank that is not active at DOKU is named as the problem, and the same order works once it is", async () => {
+  const dto = { idempotencyKey: randomUUID(), paymentMethodId: (await bri()).id, lines: [{ productVariantId: variantId, quantity: 1 }] };
+  inactive = true;
+  try { await assert.rejects(createInvoice(db, buyer, dto), /METHOD_UNAVAILABLE/); } finally { inactive = false; }
+  assert.equal((await createInvoice(db, buyer, dto)).status, "PENDING");
+  assert.equal((await db.select().from(orders)).length, 1);
+});
+
+test("a bank added later appears switched off and leaves the admin's choices alone", async () => {
+  const [sinarmas] = await db.select().from(methods).innerJoin(gateways, eq(gateways.id, methods.paymentGatewayId))
+    .where(and(eq(gateways.code, "doku-live"), eq(methods.code, "VIRTUAL_ACCOUNT_SINARMAS")));
+  await db.delete(methods).where(eq(methods.id, sinarmas.shop_payment_methods.id));
+  await ensureLiveMethods(db);
+  const [again] = await db.select().from(methods).innerJoin(gateways, eq(gateways.id, methods.paymentGatewayId))
+    .where(and(eq(gateways.code, "doku-live"), eq(methods.code, "VIRTUAL_ACCOUNT_SINARMAS")));
+  assert.equal(again.shop_payment_methods.isActive, false);
+  assert.equal((await bri()).isActive, true);
 });
 
 test("live notifications need the live path in their signature", async () => {

@@ -27,6 +27,7 @@ export const dokuMethods = [
   { ...vaFee, code: "VIRTUAL_ACCOUNT_BNI", name: "BNI Virtual Account" },
   { ...vaFee, code: "VIRTUAL_ACCOUNT_BANK_MANDIRI", name: "Mandiri Virtual Account" },
   { ...vaFee, code: "VIRTUAL_ACCOUNT_BANK_PERMATA", name: "Permata Virtual Account" },
+  { ...vaFee, code: "VIRTUAL_ACCOUNT_SINARMAS", name: "Sinarmas Virtual Account" },
 ] as const;
 
 /** QRIS live menyusul setelah aktif di DOKU. */
@@ -36,6 +37,7 @@ const created = z.object({ response: z.object({
   order: z.object({ invoice_number: z.string(), amount: z.union([z.string(), z.number()]) }),
   payment: z.object({ url: z.url() }),
 }) });
+const inactive = z.object({ message: z.array(z.string()) }).transform(e => e.message.includes("PAYMENT CHANNEL IS INACTIVE"));
 const report = z.object({
   order: z.object({ invoice_number: z.string().max(64), amount: z.union([z.string(), z.number()]), currency: z.string().length(3).default("IDR"), status: z.string().optional() }),
   transaction: z.object({ status: z.string(), date: z.string().optional() }),
@@ -101,6 +103,11 @@ export class DokuGateway implements PaymentGateway {
       order: { amount, invoice_number: reference, currency: "IDR", callback_url: back, callback_url_result: back, language: "ID", auto_redirect: true },
       payment: { payment_due_date: Math.max(1, Math.round((p.expiredAt!.getTime() - p.createdAt.getTime()) / 60000)), payment_method_types: [p.paymentMethod] },
     });
+    // Kanal belum aktif di akun DOKU. Ini bukan gangguan sementara, jadi pembeli perlu tahu metodenya tidak bisa dipakai.
+    if (status === 400 && inactive.safeParse(data).data) {
+      console.error("[shop] doku channel inactive", p.paymentMethod);
+      throw Error("METHOD_UNAVAILABLE");
+    }
     const parsed = created.safeParse(data);
     if ((status !== 200 && status !== 409) || !parsed.success) throw Error("GATEWAY_TIMEOUT");
     const { order: echoed, payment } = parsed.data.response, url = new URL(payment.url);

@@ -188,7 +188,7 @@ test("an unpaid order expires, can be retried with a new reference, and a wrong 
 
 test("DOKU stays off without both keys, outside demo mode, and for live effects", async () => {
   const listed = async () => (await (await app.request("/shop/payment-methods", { headers: { "x-actor": "buyer" } })).json() as { name: string }[]).filter(m => m.name.includes("DOKU")).length;
-  assert.equal(await listed(), 6);
+  assert.equal(await listed(), 7);
   guardEffect("payment", "DEMO", "sandbox");
   assert.throws(() => guardEffect("refund", "DEMO", "sandbox"), /EFFECT_BLOCKED/);
   assert.throws(() => guardEffect("purchase", "DEMO", "sandbox"), /EFFECT_BLOCKED/);

@@ -33,7 +33,7 @@ const errors: Record<string, string> = {
   INVALID_INPUT: "Periksa jumlah produk dan alamat email aktivasi.",
   ACTIVATION_EMAILS_REQUIRED: "Lengkapi email aktivasi untuk setiap lisensi.",
   UNAVAILABLE: "Produk atau layanan pembayaran sedang tidak tersedia.",
-  METHOD_UNAVAILABLE: "Pilih metode pembayaran lain.",
+  METHOD_UNAVAILABLE: "Metode pembayaran ini sedang tidak tersedia. Pilih metode lain atau coba lagi nanti.",
   INVALID_STATE: "Status pesanan berubah. Muat ulang halaman.",
   SIGNATURE: "Simulasi berhasil ditolak karena tanda tangan tidak valid.",
   GATEWAY_TIMEOUT: "Gateway belum merespons. Status akan diperiksa lagi.",
