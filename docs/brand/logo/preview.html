@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>PAWA — Logo Preview</title>
+<style>
+  :root { --line: #d4d4d4; --ink: #000; --paper: #fff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 40px; font: 13px/1.5 ui-monospace, "Geist Mono", Menlo, monospace; color: var(--ink); background: #f4f4f4; }
+  h1 { font: 600 28px/1.1 -apple-system, "Geist", sans-serif; letter-spacing: -0.02em; margin: 0 0 4px; }
+  h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.12em; margin: 40px 0 12px; border-top: 1px solid var(--line); padding-top: 16px; }
+  p { margin: 0 0 8px; color: #555; }
+  .row { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+  figure { margin: 0; background: var(--paper); border: 1px solid var(--line); padding: 16px; }
+  figcaption { margin-top: 8px; font-size: 11px; color: #666; }
+  img { display: block; }
+  .sizes { display: flex; gap: 20px; align-items: flex-end; }
+  .dark { background: #000; }
+  .dark figcaption { color: #888; }
+</style>
+</head>
+<body>
+  <h1>PAWA — Logo</h1>
+  <p>Grid integer · stroke 3 unit · tinggi glyph 20 unit · hitam/putih murni, tanpa gradien.</p>
+
+  <h2>A · Grid (utama) — monogram</h2>
+  <div class="row">
+    <figure><img src="pawa-monogram-black-on-white.svg" width="192" height="192" alt=""><figcaption>black-on-white · 192px</figcaption></figure>
+    <figure class="dark"><img src="pawa-monogram-white-on-black.svg" width="192" height="192" alt=""><figcaption>white-on-black · 192px</figcaption></figure>
+    <figure><div class="sizes">
+      <img src="pawa-monogram-black-on-white.svg" width="64" height="64" alt="">
+      <img src="pawa-monogram-black-on-white.svg" width="32" height="32" alt="">
+      <img src="pawa-monogram-black-on-white.svg" width="16" height="16" alt="">
+      <img src="favicon.svg" width="32" height="32" alt="">
+      <img src="favicon.svg" width="16" height="16" alt="">
+    </div><figcaption>64 · 32 · 16px · favicon 32 · 16px</figcaption></figure>
+  </div>
+
+  <h2>A · Grid — wordmark</h2>
+  <div class="row">
+    <figure><img src="pawa-wordmark-black-on-white.svg" width="384" height="192" alt=""><figcaption>black-on-white</figcaption></figure>
+    <figure class="dark"><img src="pawa-wordmark-white-on-black.svg" width="384" height="192" alt=""><figcaption>white-on-black</figcaption></figure>
+    <figure><div class="sizes">
+      <img src="pawa-wordmark-black-on-white.svg" width="128" height="64" alt="">
+      <img src="pawa-wordmark-black-on-white.svg" width="64" height="32" alt="">
+    </div><figcaption>128 · 64px lebar</figcaption></figure>
+  </div>
+
+  <h2>A · Grid — lockup (monogram + wordmark)</h2>
+  <div class="row">
+    <figure><img src="pawa-lockup-black-on-white.svg" width="500" height="160" alt=""><figcaption>black-on-white</figcaption></figure>
+    <figure class="dark"><img src="pawa-lockup-white-on-black.svg" width="500" height="160" alt=""><figcaption>white-on-black</figcaption></figure>
+    <figure><div class="sizes">
+      <img src="pawa-lockup-black-on-white.svg" width="100" height="32" alt="">
+      <img src="pawa-lockup-white-on-black.svg" width="100" height="32" alt="">
+    </div><figcaption>tinggi 32px (navbar)</figcaption></figure>
+  </div>
+
+  <h2>Eksplorasi monogram — B · Chamfer &amp; C · Frame</h2>
+  <div class="row">
+    <figure><img src="explorations/b-chamfer-monogram-black-on-white.svg" width="160" height="160" alt=""><figcaption>B · chamfer</figcaption></figure>
+    <figure class="dark"><img src="explorations/b-chamfer-monogram-white-on-black.svg" width="160" height="160" alt=""><figcaption>B · chamfer</figcaption></figure>
+    <figure><img src="explorations/c-frame-monogram-black-on-white.svg" width="160" height="160" alt=""><figcaption>C · frame</figcaption></figure>
+    <figure class="dark"><img src="explorations/c-frame-monogram-white-on-black.svg" width="160" height="160" alt=""><figcaption>C · frame</figcaption></figure>
+    <figure><div class="sizes">
+      <img src="explorations/b-chamfer-monogram-black-on-white.svg" width="32" height="32" alt="">
+      <img src="explorations/b-chamfer-monogram-black-on-white.svg" width="16" height="16" alt="">
+      <img src="explorations/c-frame-monogram-black-on-white.svg" width="32" height="32" alt="">
+      <img src="explorations/c-frame-monogram-black-on-white.svg" width="16" height="16" alt="">
+    </div><figcaption>B / C di 32 · 16px</figcaption></figure>
+  </div>
+</body>
+</html>

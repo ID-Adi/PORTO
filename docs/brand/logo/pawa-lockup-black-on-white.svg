@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 32" width="800" height="256" role="img" aria-label="PAWA lockup">
+  <title>PAWA lockup</title>
+  <rect width="100" height="32" fill="#FFFFFF"/>
+  <rect width="32" height="32" fill="#000000"/>
+  <path fill="#FFFFFF" d="M3 6h3v20h-3ZM3 6h10v3h-10ZM10 6h3v11h-3ZM3 14h10v3h-10ZM16 6h3v20h-3ZM21 14h3v12h-3ZM26 6h3v20h-3ZM16 23h13v3h-13Z"/>
+  <path fill="#000000" d="M42 6h3v20h-3ZM42 6h10v3h-10ZM49 6h3v11h-3ZM42 14h10v3h-10ZM55 6h3v20h-3ZM62 6h3v20h-3ZM55 6h10v3h-10ZM55 14h10v3h-10ZM68 6h3v20h-3ZM73 14h3v12h-3ZM78 6h3v20h-3ZM68 23h13v3h-13ZM84 6h3v20h-3ZM91 6h3v20h-3ZM84 6h10v3h-10ZM84 14h10v3h-10Z"/>
+</svg>
