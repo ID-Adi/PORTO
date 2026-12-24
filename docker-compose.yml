@@ -108,6 +108,22 @@ services:
       # backend uploads without resolving the public Cloudflare hostname.
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://porto-backend:4002}
 
+  shop:
+    build:
+      context: ./shop
+      dockerfile: Dockerfile
+      args:
+        # Sama seperti frontend: di-inline saat build.
+        NEXT_PUBLIC_BACKEND_URL: ${NEXT_PUBLIC_BACKEND_URL:-https://api.pawa.my.id}
+    container_name: porto-shop
+    restart: unless-stopped
+    ports:
+      # Ingress publik = Cloudflare Tunnel (cloudflared-pawa-web), host network:
+      # shop.pawa.my.id → http://localhost:3110. Tidak terekspos ke LAN/VPS.
+      - "127.0.0.1:${SHOP_PORT:-3110}:3000"
+    environment:
+      NODE_ENV: production
+
 volumes:
   postgres_data:
   redis_data:
