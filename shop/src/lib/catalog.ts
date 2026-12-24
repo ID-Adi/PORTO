@@ -1,9 +1,9 @@
 import { api } from "./billing";
 
 export type Card = { id: number; slug: string; name: string; short: string | null; thumbnail: string | null; category: { slug: string; name: string };
-  tags: string[]; featured: boolean; price: string; compareAt: string | null; available: boolean; variantCount: number; quickVariantId: number | null };
+  tags: string[]; featured: boolean; price: string; compareAt: string | null; available: boolean; stock: number | null; variantCount: number; quickVariantId: number | null };
 export type Variant = { id: number; name: string; description: string | null; duration: string | null; license: string | null; price: string; compareAt: string | null;
-  available: boolean; maxQuantity: number; delivery: string; requiresEmailActivation: boolean };
+  available: boolean; stock: number | null; maxQuantity: number; delivery: string; requiresEmailActivation: boolean };
 export type Product = Card & { description: string | null; gallery: string[]; guide: string | null; terms: string | null;
   seo: { title: string; description: string | null }; variants: Variant[]; related: Card[] };
 export type Category = { slug: string; name: string; icon: string | null; image: string | null; description: string | null; count: number };
@@ -13,6 +13,10 @@ export type CartRow = Line & { name: string; variant: string; slug: string | nul
   requiresEmailActivation: boolean; status: "OK" | "PRICE_CHANGED" | "LIMITED" | "OUT_OF_STOCK" | "UNAVAILABLE" };
 export type Cart = { rows: CartRow[]; subtotal: string; ready: boolean };
 export type Wish = Card | { id: number; unavailable: true };
+
+/** null berarti supplier tidak menyebut jumlahnya. */
+export const stockLabel = ({ available, stock }: { available: boolean; stock: number | null }) =>
+  !available ? "Stok habis" : stock == null ? "Stok tersedia" : `Stok ${stock.toLocaleString("id-ID")}`;
 
 export const sorts = { featured: "Unggulan", newest: "Terbaru", "price-asc": "Harga terendah", "price-desc": "Harga tertinggi", name: "Nama" } as const;
 export type Sort = keyof typeof sorts;

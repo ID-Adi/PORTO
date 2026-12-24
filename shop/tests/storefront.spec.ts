@@ -6,9 +6,9 @@ import { expect, test, type Page } from "@playwright/test";
 const cards = (page: Page) => page.getByRole("region", { name: "Daftar produk" }).getByRole("article");
 const cors = { "Access-Control-Allow-Origin": "http://localhost:3001", "Access-Control-Allow-Credentials": "true" };
 
-test("the catalog shows two cards per row without horizontal overflow", async ({ page }) => {
+test("the catalog shows two cards on phones and up to five on desktop without horizontal overflow", async ({ page }) => {
   await page.goto("/");
-  for (const width of [320, 360, 390, 600, 768, 921, 1024, 1440]) {
+  for (const [width, columns] of [[320, 2], [360, 2], [390, 2], [600, 2], [768, 3], [921, 4], [1024, 4], [1440, 5]]) {
     await page.setViewportSize({ width, height: 850 });
     await expect(cards(page)).toHaveCount(9);
     const rows = await cards(page).evaluateAll(nodes => {
@@ -16,7 +16,7 @@ test("the catalog shows two cards per row without horizontal overflow", async ({
       for (const node of nodes) { const top = node.getBoundingClientRect().top; counts.set(top, (counts.get(top) ?? 0) + 1); }
       return [...counts.values()];
     });
-    expect(rows).toEqual([2, 2, 2, 2, 1]);
+    expect(rows).toEqual(Array.from({ length: Math.ceil(9 / columns) }, (_, i) => Math.min(columns, 9 - i * columns)));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     expect(await page.locator("header button, header a, [role=group] button, article, article h2").evaluateAll(nodes => nodes.every(n => n.scrollWidth <= n.clientWidth + 1))).toBe(true);
   }

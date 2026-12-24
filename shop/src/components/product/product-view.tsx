@@ -6,14 +6,14 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Bookmark, CloudOff, Mail, Minus, Plus, ShoppingBag, Zap } from "lucide-react";
 import { useShop } from "@/context/shop";
 import { ApiError, money } from "@/lib/billing";
-import { catalog, type Product } from "@/lib/catalog";
+import { catalog, stockLabel, type Product } from "@/lib/catalog";
 import { Cover } from "../catalog/cover";
-import { gridStyle, ProductCard } from "../catalog/product-card";
+import { gridStyle, ProductCard, StockBadge } from "../catalog/product-card";
 import { ShopShell } from "../shop-shell";
 import { Button } from "../ui/button";
 
 const Section = ({ title, text }: { title: string; text: string | null }) => text ? (
-  <section className="border-t border-line py-5"><h2 className="mb-2 text-[17px]">{title}</h2><p className="max-w-[68ch] leading-[1.7] whitespace-pre-line text-muted">{text}</p></section>
+  <section className="border-t border-line py-5"><h2 className="mb-2 text-[17px]">{title}</h2><p className="max-w-[68ch] leading-[1.7] wrap-anywhere whitespace-pre-line text-muted">{text}</p></section>
 ) : null;
 
 function Detail({ product }: { product: Product }) {
@@ -36,16 +36,17 @@ function Detail({ product }: { product: Product }) {
       <div className="min-w-0">
         <p className="font-mono text-xs text-muted"><Link href={"/?category=" + product.category.slug}>{product.category.name}</Link></p>
         <h1 className="mt-2 text-[26px] leading-[1.15] font-[640] tracking-[-.05em] wrap-anywhere md:text-[34px]">{product.name}</h1>
-        {product.short && <p className="mt-3 leading-[1.6] text-muted">{product.short}</p>}
+        {product.short && <p className="mt-3 leading-[1.6] wrap-anywhere text-muted">{product.short}</p>}
         <p className="mt-5 flex items-baseline gap-2.5"><strong className="text-[26px]">{money(variant.price)}</strong>{variant.compareAt && <s className="text-muted">{money(variant.compareAt)}</s>}</p>
+        <p className="mt-2.5 flex items-center gap-2.5 text-[13px] text-muted tabular-nums"><StockBadge available={variant.available} />{stockLabel(variant)}</p>
         <fieldset className="mt-5"><legend className="mb-2 font-mono text-xs text-muted">Varian</legend>
           <div className="grid gap-2">{product.variants.map(v => <label key={v.id} className="flex cursor-pointer items-center gap-3 border border-stroke p-3 has-checked:border-ink has-checked:bg-subtle has-focus-visible:outline-2 has-focus-visible:outline-accent">
             <input type="radio" name="variant" className="accent-ink" checked={v.id === variant.id} onChange={() => { setVariant(v.id); setQuantity(1); }} />
-            <span className="min-w-0 flex-1"><span className="font-medium">{v.name}</span><span className="block text-[13px] text-muted">{[v.duration, v.license, v.available ? null : "Stok habis"].filter(Boolean).join(" · ")}</span></span>
+            <span className="min-w-0 flex-1 wrap-anywhere"><span className="font-medium">{v.name}</span><span className="block text-[13px] text-muted">{[v.duration, v.license, v.available ? null : "Stok habis"].filter(Boolean).join(" · ")}</span></span>
             <span className="tabular-nums">{money(v.price)}</span>
           </label>)}</div>
         </fieldset>
-        {variant.description && <p className="mt-3 text-[13px] text-muted">{variant.description}</p>}
+        {variant.description && <p className="mt-3 text-[13px] wrap-anywhere text-muted">{variant.description}</p>}
         <p className="mt-4 flex items-start gap-2 text-[13px] text-muted">{variant.requiresEmailActivation
           ? <><Mail className="mt-0.5" />Aktivasi melalui email. Satu alamat email untuk setiap unit.</> : <><Zap className="mt-0.5" />Lisensi muncul di halaman pesanan setelah pembayaran dikonfirmasi.</>}</p>
         <div className="mt-5 flex items-center gap-2" role="group" aria-label="Jumlah">
@@ -90,7 +91,7 @@ export function ProductView({ slug, initial }: { slug: string; initial: Product 
     let active = true;
     catalog.product(slug).then(p => { if (active) setProduct(p); }).catch(e => {
       // Produk yang ditarik dari toko tetap terbaca, tetapi tidak bisa dibeli.
-      if (active && e instanceof ApiError && e.code === "NOT_FOUND") setProduct(p => p && { ...p, available: false, variants: p.variants.map(v => ({ ...v, available: false, maxQuantity: 0 })) });
+      if (active && e instanceof ApiError && e.code === "NOT_FOUND") setProduct(p => p && { ...p, available: false, stock: 0, variants: p.variants.map(v => ({ ...v, available: false, stock: 0, maxQuantity: 0 })) });
     });
     return () => { active = false; };
   }, [revision, slug]);
