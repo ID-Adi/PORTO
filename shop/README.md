@@ -59,12 +59,21 @@ pnpm --dir shop test:browser
 | `SHOP_TEST_MAIL` | Folder berisi email dari penampung SMTP. Tes OTP membacanya dari sini |
 | `SHOP_TEST_ADMIN` | `email:sandi` admin uji untuk `tests/admin.spec.ts`. Tanpa ini tes admin dilewati |
 | `SHOP_TEST_PANEL` | Origin panel admin, default `http://localhost:3000` |
+| `SHOP_TEST_BUYERS` | Tiga akun uji `email:sandi` dipisah koma untuk `tests/chat-live.spec.ts`, belum punya percakapan. Tes ini juga memakai `SHOP_TEST_ADMIN` |
 
 Jalankan tes admin setelah `test:browser`, karena tes refund memerlukan pesanan demo yang sudah selesai.
 
 ```sh
 pnpm --dir shop exec playwright test tests/admin.spec.ts
 ```
+
+## Chat
+
+- Tamu dikenali lewat cookie HttpOnly berisi token acak. Server hanya menyimpan hash-nya.
+- Setelah masuk, percakapan tamu ditautkan ke akun dari sesi server. Bila akun sudah punya percakapan, pesannya digabung menurut waktu.
+- Token yang sudah ditautkan tidak berlaku lagi. Setelah keluar, browser mulai sebagai tamu baru dan percakapan akun tidak tampil.
+- Admin membalas di panel Shop, tab Chat, dengan izin `shop.chat.manage`.
+- Pemberitahuan langsung berlaku dalam satu proses API. Bila API dijalankan lebih dari satu proses, `ChatFeed` di `backend/src/shop/chat.ts` perlu saluran bersama.
 
 ## Publikasi mendatang
 

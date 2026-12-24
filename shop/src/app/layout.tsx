@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
 import { ThemeProvider } from "next-themes";
+import { ChatWidget } from "@/components/chat/chat-widget";
 import { ShopProvider } from "@/context/shop";
 import "./globals.css";
 
@@ -18,7 +19,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="id" className={`${GeistSans.variable} ${GeistMono.variable}`} suppressHydrationWarning>
       <body>
         <ThemeProvider attribute="class" defaultTheme="light" enableSystem={false} storageKey="pawa-shop-theme">
-          <ShopProvider>{children}</ShopProvider>
+          <ShopProvider>{children}<ChatWidget /></ShopProvider>
         </ThemeProvider>
       </body>
     </html>

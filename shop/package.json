@@ -9,7 +9,7 @@
     "build": "next build --webpack",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "playwright test tests/catalog.spec.ts tests/account.spec.ts tests/billing.spec.ts",
+    "test": "playwright test tests/catalog.spec.ts tests/account.spec.ts tests/billing.spec.ts tests/chat.spec.ts",
     "test:browser": "playwright test tests/storefront.spec.ts"
   },
   "dependencies": {

@@ -24,7 +24,7 @@ function Form({data}:{data:Data}) {
     <Submit save={save}>Simpan pengaturan</Submit></form>;
 }
 
-const rights: [ShopPermission,string][] = [["shop.order.review","Lihat dan tinjau pesanan"],["shop.delivery.reveal","Buka isi pengiriman"],["shop.product.manage","Kelola produk"],["shop.pricing.manage","Kelola harga dan kurs"],["shop.supplier.sync","Kelola supplier"],["shop.refund.request","Ajukan refund"],["shop.refund.approve","Setujui refund"],["shop.finance.view","Lihat keuangan"],["shop.finance.post","Catat keuangan"],["shop.finance.reverse","Balikkan catatan"],["shop.settings.manage","Kelola pengaturan"]];
+const rights: [ShopPermission,string][] = [["shop.order.review","Lihat dan tinjau pesanan"],["shop.delivery.reveal","Buka isi pengiriman"],["shop.chat.manage","Baca dan balas chat"],["shop.product.manage","Kelola produk"],["shop.pricing.manage","Kelola harga dan kurs"],["shop.supplier.sync","Kelola supplier"],["shop.refund.request","Ajukan refund"],["shop.refund.approve","Setujui refund"],["shop.finance.view","Lihat keuangan"],["shop.finance.post","Catat keuangan"],["shop.finance.reverse","Balikkan catatan"],["shop.settings.manage","Kelola pengaturan"]];
 function Staff() {
   const {data,error} = useAdmin<ShopAdminData["staff"]>("staff");
   const [edit,set] = useState<ShopAdminData["staff"][number]|"new">();

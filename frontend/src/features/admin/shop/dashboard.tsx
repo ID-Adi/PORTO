@@ -7,6 +7,7 @@ import type { ShopAdminData, ShopPermission } from "@porto/api";
 import { Button } from "@/components/ui/button";
 import { Badge, box, compact, currency, input, link, Me, muted, percent, Section, State, today, useAdmin, useCan, useSave, useUrl, when, type Report } from "./common";
 import { RankChart, TimeChart } from "./charts";
+import { ChatCount, Chats } from "./chats";
 import { Finance } from "./finance";
 import { Orders } from "./orders";
 import { Payments } from "./payments";
@@ -15,7 +16,7 @@ import { SettingsPanel } from "./settings";
 import { Supplier } from "./supplier";
 
 const tabs = [
-  ["ringkasan","Ringkasan",null],["pesanan","Pesanan","shop.order.review"],["produk","Produk","shop.product.manage"],["supplier","Supplier","shop.supplier.sync"],
+  ["ringkasan","Ringkasan",null],["pesanan","Pesanan","shop.order.review"],["chat","Chat","shop.chat.manage"],["produk","Produk","shop.product.manage"],["supplier","Supplier","shop.supplier.sync"],
   ["pembayaran","Pembayaran","shop.order.review"],["keuangan","Keuangan","shop.finance.view"],["pengaturan","Pengaturan","shop.settings.manage"],
 ] as const satisfies readonly (readonly [string,string,ShopPermission|null])[];
 
@@ -134,10 +135,10 @@ export function ShopAdmin() {
     {me.data.demo && <p className={muted+" mb-3"}>Mode simulasi · Tidak ada pembayaran atau pembelian nyata</p>}
     <div className="mb-5 flex items-start gap-3 border-b border-(--border)"><nav className="flex min-w-0 flex-1 gap-5 overflow-x-auto pt-2" aria-label="Navigasi Shop">
       {allowed.map(([id,title])=><button key={id} aria-current={tab===id?"page":undefined} onClick={()=>url.set({tab:id},{reset:true})}
-        className="shrink-0 cursor-pointer border-b-2 border-transparent pb-3 font-medium text-(--muted-foreground) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary) aria-[current]:border-(--primary) aria-[current]:text-(--primary)">{title}</button>)}
+        className="shrink-0 cursor-pointer border-b-2 border-transparent pb-3 font-medium text-(--muted-foreground) focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-(--primary) aria-[current]:border-(--primary) aria-[current]:text-(--primary)">{title}{id==="chat" && <ChatCount/>}</button>)}
     </nav><Button variant="outline" size="icon" aria-label="Perbarui data" onClick={()=>client.invalidateQueries({queryKey:["admin-shop"]})}><RefreshCw/></Button></div>
     {!tab ? <p className={box}>Akun ini belum punya izin untuk bagian mana pun.</p> : {
-      ringkasan:<Overview/>, pesanan:<Orders/>, produk:<Products/>, supplier:<Supplier/>, pembayaran:<Payments/>, keuangan:<Finance/>, pengaturan:<SettingsPanel/>,
+      ringkasan:<Overview/>, pesanan:<Orders/>, chat:<Chats/>, produk:<Products/>, supplier:<Supplier/>, pembayaran:<Payments/>, keuangan:<Finance/>, pengaturan:<SettingsPanel/>,
     }[tab]}
   </div></Me>;
 }
