@@ -2,6 +2,7 @@ import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
 import { and, eq, lte } from "drizzle-orm";
 import { verification } from "../db/schema/auth.js";
 import { accountMail } from "../lib/account-mail.js";
+import { shopBrand } from "../lib/mail-layout.js";
 import type { sendMail } from "../lib/mailer.js";
 import type { ShopDb } from "./database.js";
 
@@ -20,14 +21,7 @@ function message(target: CodeTarget, code: string) {
       "Gunakan kode ini untuk memastikan alamat email ini milikmu.", code);
   }
   const purpose = target.kind === "register" ? "membuat akun" : "mengganti kata sandi";
-  return {
-    subject: "Verifikasi untuk " + purpose + " PAWA Shop",
-    text: [
-      "Kode verifikasi untuk " + purpose + " PAWA Shop:",
-      code, "", "Kode ini berlaku selama 10 menit dan hanya bisa dipakai sekali.",
-      "Jangan bagikan kode ini kepada siapa pun. Abaikan jika kamu tidak meminta kode.",
-    ].join("\n"),
-  };
+  return accountMail("Kode verifikasi PAWA Shop", "Gunakan kode ini untuk " + purpose + " PAWA Shop.", code, shopBrand);
 }
 
 export function createCodes(db: ShopDb, secret: string, deliver: typeof sendMail) {

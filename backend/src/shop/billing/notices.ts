@@ -4,20 +4,9 @@ import { notices, orders } from "../../db/schema/shop.js";
 import { sendMail } from "../../lib/mailer.js";
 import { shopConfig } from "../config.js";
 import type { ShopDb } from "../database.js";
+import { isStaff, noticeMail, type NoticeKind } from "./notice-mail.js";
 
-const templates = {
-  INVOICE: "Invoice baru tersedia. Buka halaman pesanan untuk melihat nominal dan batas pembayaran.",
-  PAID: "Pembayaran berhasil diverifikasi.",
-  EXPIRED: "Waktu pembayaran telah berakhir. Periksa pesanan sebelum mencoba lagi.",
-  PROCESSING: "Produk digital sedang diproses.",
-  COMPLETED: "Produk sudah siap. Masuk ke akunmu untuk membuka produk.",
-  REFUND_PROCESSING: "Pengembalian dana sedang diproses.",
-  REFUND_COMPLETED: "Pengembalian dana sudah diproses.",
-  REVIEW: "Pesanan perlu diperiksa oleh tim PAWA.",
-  FULFILL: "Pesanan sudah dibayar dan menunggu dikirim. Beli produknya di supplier, lalu isi hasilnya di detail pesanan.",
-  ADMIN: "Tinjau transaksi ini sebelum melakukan tindakan lanjutan.",
-};
-export async function notify(db: ShopDb, orderId: number, kind: keyof typeof templates, entity = orderId) {
+export async function notify(db: ShopDb, orderId: number, kind: NoticeKind, entity = orderId) {
   await db.insert(notices).values({ orderId, kind, dedup: [orderId, kind, entity].join(":") }).onConflictDoNothing();
 }
 export async function sendNext(db: ShopDb, deliver = sendMail) {
@@ -34,13 +23,10 @@ export async function sendNext(db: ShopDb, deliver = sendMail) {
   const [order] = await db.select().from(orders).where(eq(orders.id, job.orderId));
   const where = and(eq(notices.id, job.id), eq(notices.lease, lease));
   try {
-    const staff = job.kind === "ADMIN" || job.kind === "FULFILL";
-    const to = staff ? process.env.ADMIN_EMAIL : order.customerEmail;
+    const to = isStaff(job.kind) ? process.env.ADMIN_EMAIL : order.customerEmail;
     if (!to) throw Error("NO_TO");
-    const subject = "PAWA Shop · " + order.invoiceNumber;
-    const text = templates[job.kind as keyof typeof templates] + "\n" + order.invoiceNumber +
-      (staff ? "\nhttps://pawa.my.id/admin/shop" : "\nhttps://shop.pawa.my.id/orders/" + order.invoiceNumber);
-    await deliver({ to, subject, text, messageId: "<shop-" + job.id + "@shop.pawa.my.id>" });
+    const mail = await noticeMail(db, order, job.kind as NoticeKind, Number(job.dedup.split(":")[2]));
+    await deliver({ to, ...mail, messageId: "<shop-" + job.id + "@shop.pawa.my.id>" });
     await db.update(notices).set({ retryAt: null, lease: null, sentAt: new Date() }).where(where);
   } catch {
     await db.update(notices).set({ lease: null, retryAt: new Date(Date.now() + 5000 * 2 ** Math.min(job.attempts, 10)) }).where(where);

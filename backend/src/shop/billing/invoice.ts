@@ -38,8 +38,8 @@ export function wrap(value: string, size: number, max: number, strong = false) {
 // Logo PAWA pada grid 40 x 40, sama dengan shop/src/app/icon.svg: x, y, lebar, tinggi.
 const logo = [[7, 10, 3, 20], [7, 10, 10, 3], [14, 10, 3, 11], [7, 18, 10, 3], [20, 10, 3, 20], [25, 18, 3, 12], [30, 10, 3, 20], [20, 27, 13, 3]];
 
-const money = (n: string) => (n.startsWith("-") ? "-Rp" : "Rp") + n.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-const when = (d: Date) => d.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Makassar" }) + " WITA";
+export const money = (n: string) => (n.startsWith("-") ? "-Rp" : "Rp") + n.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+export const when = (d: Date) => d.toLocaleString("id-ID", { dateStyle: "long", timeStyle: "short", timeZone: "Asia/Makassar" }) + " WITA";
 
 export type Invoice = { number: string; email: string; createdAt: Date; paidAt: Date; method: string; status: string; live: boolean; support: string;
   lines: { name: string; variant: string; quantity: number; price: string; subtotal: string }[];

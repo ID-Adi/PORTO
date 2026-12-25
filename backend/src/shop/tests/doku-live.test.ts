@@ -11,6 +11,7 @@ import { billingRoutes } from "../billing/routes.js";
 import { ensureLiveMethods, seedBilling } from "../billing/seed.js";
 import { assertShopConfig, guardEffect } from "../config.js";
 import { detail } from "../admin/store.js";
+import { renderMail, shopBrand } from "../../lib/mail-layout.js";
 import { sendNext } from "../billing/notices.js";
 import { purchaseForOwner, resolveReview, revealDelivery } from "../fulfillment.js";
 import { seedShop } from "../seed.js";
@@ -129,8 +130,8 @@ test("an admin delivers by hand once, the buyer opens it, and the books carry th
   process.env.ADMIN_EMAIL = "staff@example.org";
   const mails: { to: string; text: string }[] = [];
   while (await sendNext(db, async m => { mails.push(m); }));
-  assert.match(mails.find(m => m.to === "staff@example.org")!.text, /menunggu dikirim[^]*admin\/shop/);
-  assert.ok(mails.some(m => m.to === buyer.email && /Produk sudah siap/.test(m.text)));
+  assert.match(mails.find(m => m.to === "staff@example.org")!.text, /perlu dikirim[^]*admin\/shop\?tab=pesanan&id=\d+[^]*Supplier: Demo/);
+  assert.ok(mails.some(m => m.to === buyer.email && /Produkmu sudah siap/.test(m.text)));
   assert.doesNotMatch(JSON.stringify(mails), /pw1|pw2/);
 });
 
@@ -190,6 +191,13 @@ test("attachments travel with a manual delivery, stay sealed, and only open for 
   assert.equal((await call(`/shop/orders/${number}/invoice`, "stranger")).status, 404);
   await db.update(orders).set({ paymentStatus: "REFUNDED" });
   assert.equal((await call("/shop/delivery-files/" + mine.files[0].id, "buyer", {})).status, 409);
+});
+
+test("emails escape product names and keep the code alone on its line", () => {
+  const mail = renderMail({ brand: shopBrand, title: "Judul", intro: "Isi", code: "123456", items: [{ name: "<img src=x onerror=1> & \"A\"", note: "1", amount: "Rp1" }], button: { label: "Buka", url: "https://shop.pawa.my.id/orders/PW-1" } });
+  assert.ok(!mail.html.includes("<img src=x") && mail.html.includes("&lt;img src=x onerror=1&gt; &amp; &quot;A&quot;"));
+  assert.match(mail.text, /^123456$/m);
+  assert.ok(mail.text.includes("https://shop.pawa.my.id/orders/PW-1"));
 });
 
 test("a long invoice wraps names, continues on more pages, and drops characters the font lacks", () => {
