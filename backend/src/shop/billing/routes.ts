@@ -32,6 +32,7 @@ import { rupiah } from "../pricing.js";
 import { demoEnabled } from "../providers/index.js";
 import { createDto, createInvoice, createQuote, previewDto, retryDto, retryPayment } from "./checkout.js";
 import { gatewayAvailable, type Payment } from "./gateway.js";
+import { invoiceForOwner } from "./invoice.js";
 import { reconcile, webhook } from "./reconcile.js";
 import { decideRefund, decisionDto, recheckDto, recheckRefund, refundDto, requestRefund } from "./refunds.js";
 import { scenarioDto, simulate } from "./simulator.js";
@@ -238,9 +239,11 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
     const { settings } = await readSettings(db);
     return c.json({ ...info, support: settings.supportEmail || null, refunds: credits, payment: main ? customerPayment(main) : null, serverTime: new Date() });
   });
+  app.get("/shop/orders/:invoiceNumber/invoice", async c =>
+    download(c, await invoiceForOwner(db, c.get("actor").id, z.string().max(64).parse(c.req.param("invoiceNumber")))));
   // Isi pengiriman hanya keluar lewat aksi eksplisit yang tercatat.
   app.post("/shop/deliveries/:id/reveal", async c => c.json(await revealDelivery(db, c.get("actor"), id(c), "owner")));
-  const download = (c: Context, file: Awaited<ReturnType<typeof openFile>>) => {
+  const download = (c: Context, file: { name: string; type: string; data: Uint8Array }) => {
     c.header("Content-Disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(file.name).replace(/['()*]/g, ch => "%" + ch.charCodeAt(0).toString(16)));
     c.header("X-Content-Type-Options", "nosniff");
     return c.body(new Uint8Array(file.data), 200, { "Content-Type": file.type });

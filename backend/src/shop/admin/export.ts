@@ -139,6 +139,10 @@ export function toPdf(sheet: Sheet, subtitle: string) {
     });
     pages.push(out.join("\n"));
   }
+  return buildPdf(pages);
+}
+/** Membungkus isi halaman menjadi PDF A4. F1 Helvetica, F2 Helvetica-Bold, F3 Courier. */
+export function buildPdf(pages: string[]) {
   const objects = ["<< /Type /Catalog /Pages 2 0 R >>", `<< /Type /Pages /Kids [${pages.map((_, i) => `${6 + i * 2} 0 R`).join(" ")}] /Count ${pages.length} >>`,
     ...["Helvetica", "Helvetica-Bold", "Courier"].map(f => `<< /Type /Font /Subtype /Type1 /BaseFont /${f} /Encoding /WinAnsiEncoding >>`),
     ...pages.flatMap((p, i) => [`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /Contents ${7 + i * 2} 0 R >>`,

@@ -22,7 +22,7 @@ export function ProductCard({ product, priority = false }: { product: Card; prio
       </div>
       <button
         className="absolute top-1.5 left-1.5 z-1 size-8 border border-black/10 bg-white text-neutral-900 aria-pressed:bg-neutral-900 aria-pressed:text-white aria-[pressed=false]:hover:bg-neutral-100 sm:top-2.5 sm:left-2.5"
-        aria-label={`Simpan ${product.name}`} aria-pressed={saved} disabled={shop.busy || !shop.wishes} onClick={() => void shop.toggleWish(product.id)}
+        aria-label={`Simpan ${product.name}`} aria-pressed={saved} disabled={!shop.wishes} onClick={() => void shop.toggleWish(product.id)}
       >
         <Bookmark fill={saved ? "currentColor" : "none"} />
       </button>

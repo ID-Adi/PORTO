@@ -22,6 +22,16 @@ function useStore() {
   const [open, setOpen] = useState(false);
   const generation = useRef(0), seen = useRef(0);
   const revision = useLiveCatalog();
+  // Pilihan simpan yang belum sampai ke server. Klik terakhir pada satu produk yang berlaku.
+  const wanted = useRef(new Map<number, boolean>()), sending = useRef(false), current = useRef(account);
+  const [flips, setFlips] = useState<ReadonlyMap<number, boolean>>(new Map());
+  const [wishError, setWishError] = useState("");
+  useEffect(() => { current.current = account; }, [account]);
+  useEffect(() => {
+    if (!wishError) return;
+    const timer = setTimeout(() => setWishError(""), 6000);
+    return () => clearTimeout(timer);
+  }, [wishError]);
 
   const refresh = useCallback(async () => {
     if (account === undefined) return;
@@ -84,7 +94,7 @@ function useStore() {
       await guest(lines);
     });
     return {
-      session, cart, wishes, error, busy, open, setOpen, refresh, revision,
+      session, cart, wishes, wishError, error, busy, open, setOpen, refresh, revision,
       count: rows.reduce((n, r) => n + r.quantity, 0),
       put,
       async add(variantId: number, quantity: number, seenPrice: string) {
@@ -98,22 +108,47 @@ function useStore() {
         if (account) return setCart(await api<Cart>("cart/remove", { variantIds: ids }));
         await guest(cart ? linesOf(cart).filter(l => !ids.includes(l.variantId)) : []);
       }),
-      saved: (productId: number) => !!wishes?.some(w => w.id === productId),
-      toggleWish: (productId: number) => change(async () => {
-        const has = wishes?.some(w => w.id === productId);
-        if (account) return setWishes(has ? await api<Wish[]>("wishlist/" + productId, undefined, "DELETE") : await api<Wish[]>("wishlist", { productIds: [productId] }));
-        const ids = parseIds(load(wishKey)).filter(i => i !== productId);
-        if (!has) ids.push(productId);
-        const next = ids.length ? await catalog.lookup(ids) : [];
-        store(wishKey, ids);
-        setWishes(next);
-      }),
+      saved: (productId: number) => flips.get(productId) ?? !!wishes?.some(w => w.id === productId),
+      async toggleWish(productId: number) {
+        const queue = wanted.current;
+        queue.set(productId, !(queue.get(productId) ?? wishes?.some(w => w.id === productId)));
+        setFlips(new Map(queue));
+        setWishError("");
+        if (sending.current) return;
+        sending.current = true;
+        const ok = await change(async () => {
+          for (let next = queue.entries().next().value; next; next = queue.entries().next().value) {
+            const [id, on] = next;
+            let rows: Wish[];
+            if (account) rows = on ? await api<Wish[]>("wishlist", { productIds: [id] }) : await api<Wish[]>("wishlist/" + id, undefined, "DELETE");
+            else {
+              const ids = parseIds(load(wishKey)).filter(i => i !== id);
+              if (on) ids.push(id);
+              rows = ids.length ? await catalog.lookup(ids) : [];
+              store(wishKey, ids);
+            }
+            if (current.current !== account) return;
+            setWishes(rows);
+            // Diklik lagi selama dikirim: keadaan terbaru dikirim di putaran berikutnya.
+            if (queue.get(id) === on) queue.delete(id);
+          }
+        });
+        queue.clear();
+        sending.current = false;
+        setFlips(new Map());
+        if (!ok) setWishError("Produk tersimpan belum bisa diubah. Coba lagi.");
+      },
     };
-  }, [account, busy, cart, change, error, guest, open, refresh, revision, session, wishes]);
+  }, [account, busy, cart, change, error, flips, guest, open, refresh, revision, session, wishError, wishes]);
 }
 
 const Context = createContext<ReturnType<typeof useStore> | null>(null);
-export const ShopProvider = ({ children }: { children: ReactNode }) => <Context.Provider value={useStore()}>{children}</Context.Provider>;
+export function ShopProvider({ children }: { children: ReactNode }) {
+  const shop = useStore();
+  return <Context.Provider value={shop}>{children}
+    {shop.wishError && <p role="alert" className="fixed bottom-20 left-1/2 z-4 w-max max-w-[calc(100vw-32px)] -translate-x-1/2 border border-ink bg-paper px-4 py-3">{shop.wishError}</p>}
+  </Context.Provider>;
+}
 export function useShop() {
   const value = useContext(Context);
   if (!value) throw Error("ShopProvider belum dipasang.");

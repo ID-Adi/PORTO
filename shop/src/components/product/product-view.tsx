@@ -60,7 +60,7 @@ function Detail({ product }: { product: Product }) {
           <Button size="full" disabled={!variant.available} onClick={() => router.push(`/checkout?variant=${variant.id}&quantity=${amount}`)}>{variant.available ? "Beli sekarang" : "Stok habis"}</Button>
           <div className="flex gap-2">
             <Button variant="outline" size="full" disabled={!variant.available || shop.busy} onClick={() => void shop.add(variant.id, amount, variant.price)}><ShoppingBag />Tambah ke keranjang</Button>
-            <Button variant="outline" className="size-11 shrink-0" aria-label={`Simpan ${product.name}`} aria-pressed={saved} disabled={shop.busy || !shop.wishes} onClick={() => void shop.toggleWish(product.id)}><Bookmark fill={saved ? "currentColor" : "none"} /></Button>
+            <Button variant="outline" className="size-11 shrink-0" aria-label={`Simpan ${product.name}`} aria-pressed={saved} disabled={!shop.wishes} onClick={() => void shop.toggleWish(product.id)}><Bookmark fill={saved ? "currentColor" : "none"} /></Button>
           </div>
         </div>
       </div>

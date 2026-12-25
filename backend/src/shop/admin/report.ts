@@ -61,8 +61,12 @@ export async function finance(db: ShopDb, input: Range & { group?: typeof groups
       else if (l.account === A.operating) add(l.day, "expenses", net);
       else if (l.account === A.supplierDifference || l.account === A.settlementDifference) add(l.day, "differences", net);
       else if (l.account === A.bank) { add(l.day, "cashIn", l.debit); add(l.day, "cashOut", l.credit); }
-      else if (l.account === A.inProcess) add(l.day, "purchases", l.debit);
     }
+    // Dihitung bersih, sehingga jurnal koreksi mengurangi belanja supplier dan tidak menambahnya.
+    const bought = await q<{ day: string; cost: string }>(sql`
+      select to_char(j.occurred_at at time zone 'Asia/Makassar', 'YYYY-MM-DD') as day, sum(l.credit - l.debit)::text as cost
+      from shop_journal_lines l join shop_journals j on j.id = l.journal_id where ${within} and j.kind = 'PURCHASE' and l.account = ${A.supplier} group by 1`);
+    for (const b of bought) add(b.day, "purchases", b.cost);
     // Arus pelanggan mengikuti event pembayaran dan refund, bukan pengakuan penjualan.
     const flows = await q<{ day: string; kind: string; amount: string; duplicate: string; units: number }>(sql`
       select to_char(j.occurred_at at time zone 'Asia/Makassar', 'YYYY-MM-DD') as day, j.kind, sum(j.original_amount)::numeric(30,0)::text as amount,
@@ -114,7 +118,7 @@ export async function finance(db: ShopDb, input: Range & { group?: typeof groups
       select coalesce(l.category, 'Lainnya') as category, sum(l.debit - l.credit)::text as amount from shop_journal_lines l join shop_journals j on j.id = l.journal_id
       where ${within} and l.account = ${A.operating} group by 1 having sum(l.debit - l.credit) <> 0 order by sum(l.debit - l.credit) desc, 1`);
     const supplierCosts = await q<{ provider: string; purchases: number; usdt: string; cost: string }>(sql`
-      select v.name as provider, count(*)::int as purchases, sum(-l.usdt)::text as usdt, sum(l.credit - l.debit)::text as cost
+      select v.name as provider, (count(*) filter (where l.credit > 0))::int as purchases, sum(-l.usdt)::text as usdt, sum(l.credit - l.debit)::text as cost
       from shop_journal_lines l join shop_journals j on j.id = l.journal_id join shop_providers v on v.id = l.provider_id
       where ${within} and j.kind = 'PURCHASE' and l.account = ${A.supplier} group by v.id order by v.id`);
     const refundRows = await q<{ id: number; invoice: string; amount: string; reason: string; day: string }>(sql`

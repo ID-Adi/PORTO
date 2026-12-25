@@ -55,7 +55,8 @@ export async function api<T>(path: string, body?: object, method = body ? "POST"
   if (url.protocol !== "https:" && url.hostname !== "localhost") throw Error("Gunakan koneksi HTTPS.");
   const res = await fetch(url, {
     credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(20000),
-    method, ...(body && { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    // Server menolak perubahan tanpa Content-Type JSON, termasuk DELETE yang tidak punya isi.
+    method, ...(method !== "GET" && { headers: { "Content-Type": "application/json" } }), ...(body && { body: JSON.stringify(body) }),
   }).catch(() => { throw new NetworkFailure("Koneksi terputus. Periksa jaringan, lalu coba lagi."); });
   const data = await res.json().catch(() => null);
   if (!res.ok || !data) throw new ApiError(errors[data?.error] ?? "Permintaan gagal. Silakan coba lagi.", data?.error ?? "");
@@ -63,13 +64,15 @@ export async function api<T>(path: string, body?: object, method = body ? "POST"
 }
 
 /** Lampiran diambil lewat POST karena setiap pengambilan dicatat dan butuh sesi pembeli. */
-export async function downloadFile(file: DeliveryFile) {
+export const downloadFile = (file: DeliveryFile) => save("delivery-files/" + file.id, file.name, { method: "POST", body: "{}", headers: { "Content-Type": "application/json" } });
+export const downloadInvoice = (invoice: string) => save("orders/" + encodeURIComponent(invoice) + "/invoice", invoice + ".pdf");
+async function save(path: string, name: string, options?: RequestInit) {
   if (!base) throw Error("Layanan toko belum terhubung. Coba lagi nanti.");
-  const res = await fetch(new URL("/api/shop/delivery-files/" + file.id, base), { method: "POST", body: "{}", headers: { "Content-Type": "application/json" },
+  const res = await fetch(new URL("/api/shop/" + path, base), { ...options,
     credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) }).catch(() => { throw new NetworkFailure("Koneksi terputus. Periksa jaringan, lalu coba lagi."); });
   if (!res.ok) { const data = await res.json().catch(() => null); throw new ApiError(errors[data?.error] ?? "File belum bisa diunduh. Coba lagi.", data?.error ?? ""); }
   const url = URL.createObjectURL(await res.blob());
-  Object.assign(document.createElement("a"), { href: url, download: file.name }).click();
+  Object.assign(document.createElement("a"), { href: url, download: name }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 

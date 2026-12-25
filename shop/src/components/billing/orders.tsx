@@ -6,7 +6,7 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { encode } from "uqr";
-import { api, downloadFile, NetworkFailure, label, localDate, methodName, money, orderHint, orderTabs, remaining, type DeliveryFile, type Detail, type Listed, type OrderTab, type Secret, type Unit } from "@/lib/billing";
+import { api, downloadFile, downloadInvoice, NetworkFailure, label, localDate, methodName, money, orderHint, orderTabs, remaining, type DeliveryFile, type Detail, type Listed, type OrderTab, type Secret, type Unit } from "@/lib/billing";
 import { Cover } from "../catalog/cover";
 import { Button } from "../ui/button";
 import { LinkedText } from "../ui/linked-text";
@@ -173,6 +173,21 @@ function Files({ files }: { files: DeliveryFile[] }) {
   </div>;
 }
 
+function InvoiceButton({ invoice }: { invoice: string }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function get() {
+    setBusy(true);
+    try { await downloadInvoice(invoice); setError(""); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  }
+  return <div className="mt-4 border-t border-line pt-4">
+    <Button size="full" variant="outline" disabled={busy} onClick={() => void get()}><Download />{busy ? "Menyiapkan…" : "Unduh invoice"}</Button>
+    {error && <p role="alert" className="mt-2">{error}</p>}
+  </div>;
+}
+
 const scenarios = {
   SUCCESS: "Pembayaran berhasil", PENDING: "Masih menunggu", FAILED: "Pembayaran gagal", EXPIRED: "Kedaluwarsa",
   CANCELLED: "Dibatalkan", REFUNDED: "Pengembalian dana", DUPLICATE: "Webhook ganda", INVALID_SIGNATURE: "Tanda tangan salah",
@@ -279,6 +294,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
       <Row name="Diskon">−{money(data.discount)}</Row>
       <Row name="Biaya admin">{money(p.customerFee)}</Row>
       <Row name="Total"><strong>{money(p.totalAmount)}</strong></Row>
+      {["PAID", "PARTIALLY_REFUNDED", "REFUNDED"].includes(data.paymentStatus) && <InvoiceButton invoice={invoiceNumber} />}
       {waiting && <div>
         <div className="text-right"><Clipboard value={p.totalAmount} title="nominal" /></div>
         <Countdown expires={p.expiredAt} server={data.serverTime} received={received}>

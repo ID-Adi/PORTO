@@ -14,5 +14,6 @@ Monokrom murni (`#000` / `#FFF`), tanpa gradien. Semua glyph dibangun di grid in
 
 Varian: `black-on-white` dan `white-on-black` (background ikut di dalam SVG).
 
+- Dipakai di toko, portfolio, favicon, dan invoice: arah C (bingkai tipis).
 - Pratinjau: buka `preview.html` di browser.
 - Regenerasi: `python3 generate.py` (sumber geometri tunggal untuk semua file).

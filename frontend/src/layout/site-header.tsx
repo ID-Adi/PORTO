@@ -65,10 +65,10 @@ export function SiteHeader() {
                   priority
                 />
               ) : (
-                <div
-                  aria-hidden
-                  className="h-5 w-5 border border-line bg-[repeating-linear-gradient(45deg,var(--color-line)_0,var(--color-line)_1px,transparent_1px,transparent_4px)]"
-                />
+                <svg aria-hidden viewBox="0 0 40 40" className="size-7" fill="currentColor">
+                  <path fill="none" stroke="currentColor" d="M1.5 1.5h37v37h-37Z" />
+                  <path d="M7 10h3v20h-3ZM7 10h10v3h-10ZM14 10h3v11h-3ZM7 18h10v3h-10ZM20 10h3v20h-3ZM25 18h3v12h-3ZM30 10h3v20h-3ZM20 27h13v3h-13Z" />
+                </svg>
               )}
             </Link>
 

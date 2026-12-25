@@ -20,7 +20,7 @@ export function ShopHeader({ savedOnly }: { savedOnly: boolean | null }) {
         href="/"
         aria-label="PAWA Shop"
       >
-        <span aria-hidden className="block h-8 w-[65px] bg-[url('/pawa.svg')] bg-contain bg-center bg-no-repeat xs:w-[82px] md:w-24 dark:mix-blend-screen dark:invert" />
+        <span aria-hidden className="block h-8 w-[65px] bg-[url('/pawa.svg')] bg-contain bg-center bg-no-repeat xs:w-[82px] dark:mix-blend-screen dark:invert" />
         <span className="hidden text-[22px] font-normal text-stroke xs:inline">/</span><span className="hidden xs:inline">Shop</span>
       </Link>
 

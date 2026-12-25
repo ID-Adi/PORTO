@@ -150,6 +150,9 @@ export async function productList(db: ShopDb, input: z.input<typeof productQuery
   const f = productQuery.parse(input);
   const rows = await db.select({ id: shopProducts.id, name: shopProducts.name, slug: shopProducts.slug, thumbnail: shopProducts.thumbnail, category: shopCategories.name, featured: shopProducts.isFeatured,
     visibility: shopProducts.visibility, state: stateSql, stock: stockSql, updatedAt: shopProducts.updatedAt, variants: sql<number>`(select count(*) from shop_product_variants v where v.product_id = shop_products.id and v.deleted_at is null)::int`,
+    suppliers: sql<string | null>`(select string_agg(distinct p.name, ', ') from shop_product_variants v join shop_product_providers l on l.product_variant_id = v.id
+      join shop_provider_products s on s.id = l.provider_product_id join shop_providers p on p.id = s.provider_id
+      where v.product_id = shop_products.id and v.deleted_at is null and l.deleted_at is null and l.is_active)`,
     total: sql<number>`count(*) over()::int` }).from(shopProducts).innerJoin(shopCategories, eq(shopCategories.id, shopProducts.categoryId))
     .where(and(f.q ? or(ilike(shopProducts.name, word(f.q)), ilike(shopProducts.slug, word(f.q))) : undefined, f.category ? eq(shopProducts.categoryId, f.category) : undefined,
       f.state ? sql`${stateSql} = ${f.state}` : isNull(shopProducts.deletedAt))).orderBy(f.sort === "name" ? asc(shopProducts.name) : desc(shopProducts.id), desc(shopProducts.id)).limit(25).offset(f.offset);

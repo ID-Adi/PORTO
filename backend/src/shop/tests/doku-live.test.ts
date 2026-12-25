@@ -5,6 +5,7 @@ import { and, eq, sql } from "drizzle-orm";
 import * as schema from "../../db/schema/index.js";
 import { createInvoice } from "../billing/checkout.js";
 import { gateway, gatewayAvailable } from "../billing/gateway.js";
+import { invoicePdf, wrap } from "../billing/invoice.js";
 import { sweep } from "../billing/reconcile.js";
 import { billingRoutes } from "../billing/routes.js";
 import { ensureLiveMethods, seedBilling } from "../billing/seed.js";
@@ -142,6 +143,7 @@ test("attachments travel with a manual delivery, stay sealed, and only open for 
   const call = (path: string, who: string, body?: object) => api.request(path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
     headers: { "x-actor": who, Origin: who === "boss" ? "https://pawa.my.id" : "https://shop.pawa.my.id", ...(body && { "Content-Type": "application/json" }) } });
   const p = await buy(), [item] = await db.select().from(orderItems);
+  assert.equal((await call(`/shop/orders/${(await order()).invoiceNumber}/invoice`, "buyer")).status, 409);
   pay(p.merchantReference!);
   await db.update(payments).set({ nextCheckAt: new Date(0) });
   await sweep(db);
@@ -180,8 +182,23 @@ test("attachments travel with a manual delivery, stay sealed, and only open for 
   assert.ok(audit.includes("DELIVERY_REVEAL") && audit.filter(a => a === "DELIVERY_FILE").length === 2);
   const list = await (await call("/admin/shop/orders", "boss")).json() as { rows: { suppliers: string }[] };
   assert.equal(list.rows[0].suppliers, (await db.select().from(providers).where(eq(providers.code, "supplier-uji")))[0].name);
+  // Invoice hanya untuk pemilik, dan tidak memuat isi pengiriman.
+  const number = (await order()).invoiceNumber, bill = await call(`/shop/orders/${number}/invoice`, "buyer");
+  const pdf = Buffer.from(await bill.arrayBuffer()).toString("latin1");
+  assert.deepEqual([bill.status, bill.headers.get("content-type"), pdf.slice(0, 5)], [200, "application/pdf", "%PDF-"]);
+  assert.ok(pdf.includes(number) && pdf.includes("(LUNAS)") && pdf.includes(buyer.email) && !/kode-rahasia|SIMULASI/.test(pdf));
+  assert.equal((await call(`/shop/orders/${number}/invoice`, "stranger")).status, 404);
   await db.update(orders).set({ paymentStatus: "REFUNDED" });
   assert.equal((await call("/shop/delivery-files/" + mine.files[0].id, "buyer", {})).status, 409);
+});
+
+test("a long invoice wraps names, continues on more pages, and drops characters the font lacks", () => {
+  const line = { name: "Produk ✨ (uji) – " + "x".repeat(120), variant: "Standar", quantity: 2, price: "1500", subtotal: "3000" };
+  const pdf = invoicePdf({ number: "PW-1", email: "a@example.org", createdAt: new Date(), paidAt: new Date(), method: "QRIS", status: "LUNAS", live: false, support: "",
+    lines: Array.from({ length: 30 }, () => line), subtotal: "90000", discount: "0", fee: "531", total: "90531", refunded: "0" }).toString("latin1");
+  assert.ok(Number(/\/Count (\d+)/.exec(pdf)![1]) > 1);
+  assert.ok(pdf.includes("Produk \\(uji\\) \x96") && pdf.includes("(Rp90.531)") && pdf.includes("SIMULASI"));
+  assert.ok(wrap("y".repeat(300), 10, 260).length > 3 && wrap("y".repeat(300), 10, 260).join("").length === 300);
 });
 
 test("a bank that is not active at DOKU is named as the problem, and the same order works once it is", async () => {

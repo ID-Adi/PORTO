@@ -206,6 +206,8 @@ test("P2-002/004/005 catalog filters, product states and safe category archive",
   assert.equal(await state(), "PUBLISHED");
   assert.equal((await publicProduct(db, "produk-uji")).variants[0].id, variant.id);
   const stock = async () => (await goods.productList(db, { q: "Produk uji" })).rows[0].stock;
+  const [source] = await db.select().from(providers).where(eq(providers.id, supply.providerId));
+  assert.equal((await goods.productList(db, { q: "Produk uji" })).rows[0].suppliers, source.name);
   const refill = (value: number | null, inStock = true) => db.update(providerProducts).set({ stock: value, inStock }).where(eq(providerProducts.id, supply.id));
   await refill(7);
   assert.equal(await stock(), 7);
