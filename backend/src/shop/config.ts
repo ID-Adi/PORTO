@@ -14,6 +14,7 @@ const schema = z.object({
   DOKU_SANDBOX_CLIENT_ID: z.string().optional(), DOKU_SANDBOX_SECRET_KEY: z.string().optional(),
   DOKU_CLIENT_ID: z.string().optional(), DOKU_SECRET_KEY: z.string().optional(),
   QIOSPAY_SANDBOX_API_KEY: z.string().optional(), QIOSPAY_SANDBOX_SECRET: z.string().optional(),
+  QIOSPAY_API_KEY: z.string().optional(), QIOSPAY_PRIVATE_KEY: z.string().optional(),
   SHOP_STOREFRONT_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3001"),
 });
 export type Origin = "DEMO" | "SANDBOX" | "LIVE";
@@ -39,7 +40,7 @@ export function assertShopConfig(source: NodeJS.ProcessEnv = process.env) {
   if (Boolean(env.DOKU_CLIENT_ID) !== Boolean(env.DOKU_SECRET_KEY)) reject.push("DOKU_INCOMPLETE");
   if (env.DOKU_SECRET_KEY && env.DOKU_SECRET_KEY === env.DOKU_SANDBOX_SECRET_KEY) reject.push("DOKU_KEYS_REUSED");
   if (!local && env.SHOP_ALLOW_PAYMENT) {
-    if (!env.DOKU_SECRET_KEY) reject.push("DOKU_SECRET_KEY");
+    if (!env.DOKU_SECRET_KEY && !env.QIOSPAY_PRIVATE_KEY) reject.push("DOKU_SECRET_KEY_OR_QIOSPAY_PRIVATE_KEY");
     if (!env.SHOP_STOREFRONT_URL.startsWith("https://")) reject.push("SHOP_STOREFRONT_URL");
   }
   if (demo && (env.SHOP_MOCK_WEBHOOK_SECRET?.length ?? 0) < 32) reject.push("SHOP_MOCK_WEBHOOK_SECRET");
@@ -49,6 +50,9 @@ export function assertShopConfig(source: NodeJS.ProcessEnv = process.env) {
   if (Boolean(env.QIOSPAY_SANDBOX_API_KEY) !== Boolean(env.QIOSPAY_SANDBOX_SECRET)) reject.push("QIOSPAY_SANDBOX_INCOMPLETE");
   // Alamat API sandbox dan live sama. Key live di sini akan membuat tagihan asli.
   if (env.QIOSPAY_SANDBOX_API_KEY && !env.QIOSPAY_SANDBOX_API_KEY.startsWith("qp_test_")) reject.push("QIOSPAY_SANDBOX_KEY_NOT_TEST");
+  if (Boolean(env.QIOSPAY_API_KEY) !== Boolean(env.QIOSPAY_PRIVATE_KEY)) reject.push("QIOSPAY_INCOMPLETE");
+  if (env.QIOSPAY_API_KEY && !env.QIOSPAY_API_KEY.startsWith("qp_live_")) reject.push("QIOSPAY_KEY_NOT_LIVE");
+  if (env.QIOSPAY_PRIVATE_KEY && env.QIOSPAY_PRIVATE_KEY === env.QIOSPAY_SANDBOX_SECRET) reject.push("QIOSPAY_KEYS_REUSED");
   if (reject.length) throw Error("SHOP_CONFIG_UNSAFE:" + reject.join(","));
   return { demo };
 }

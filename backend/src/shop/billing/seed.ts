@@ -5,10 +5,15 @@ import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
 import { dokuConfigured, dokuLiveMethods, dokuMethods } from "./doku.js";
 import { codes } from "./gateway.js";
-import { qiospayMethods } from "./qiospay.js";
+import { qiospayConfigured, qiospayMethods } from "./qiospay.js";
 
-/** Menyiapkan baris metode live sekali. Semua bank mulai nonaktif, admin menyalakan yang sudah aktif di DOKU. */
+/** Menyiapkan baris metode live sekali. Semua metode mulai nonaktif, admin menyalakan yang sudah siap di penyedianya. */
 export async function ensureLiveMethods(db: ShopDb) {
+  if (qiospayConfigured("live")) {
+    await db.insert(gateways).values({ name: "QiosPay My PG", code: "qiospay-live", isActive: true, isSandbox: false, priority: 5, credentialReference: "QIOSPAY_PRIVATE_KEY" }).onConflictDoNothing();
+    const [qiospay] = await db.select().from(gateways).where(eq(gateways.code, "qiospay-live"));
+    await db.insert(methods).values(qiospayMethods.map((m, i) => ({ ...m, paymentGatewayId: qiospay.id, isActive: false, sortOrder: i, expirationMinutes: 30 }))).onConflictDoNothing();
+  }
   if (!dokuConfigured("live")) return;
   await db.insert(gateways).values({ name: "DOKU", code: "doku-live", isActive: true, isSandbox: false, priority: 10, credentialReference: "DOKU_SECRET_KEY" }).onConflictDoNothing();
   const [doku] = await db.select().from(gateways).where(eq(gateways.code, "doku-live"));
@@ -35,7 +40,7 @@ export async function seedBilling(db: ShopDb) {
   await db.insert(methods).values(dokuMethods.map((m, i) => ({ ...m, name: m.name + " (DOKU sandbox)", paymentGatewayId: doku.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
   await db.insert(gateways).values({ name: "QiosPay Sandbox", code: "qiospay", isActive: true, isSandbox: true, priority: 20, credentialReference: "QIOSPAY_SANDBOX_SECRET" }).onConflictDoNothing();
   const [qiospay] = await db.select().from(gateways).where(eq(gateways.code, "qiospay"));
-  await db.insert(methods).values(qiospayMethods.map((m, i) => ({ ...m, name: m.name + " (QiosPay sandbox)", paymentGatewayId: qiospay.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
+  await db.insert(methods).values(qiospayMethods.map((m, i) => ({ ...m, name: "QRIS (QiosPay sandbox)", paymentGatewayId: qiospay.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
   const supplies = await db.select({ id: providerProducts.id, slug: providerProducts.externalProductId })
     .from(providerProducts).innerJoin(providers, eq(providers.id, providerProducts.providerId)).where(eq(providers.code, "demo"));
   const fixtures: [slug: string, name: string, price: string, category: string, short: string, featured?: boolean][] = [

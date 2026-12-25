@@ -195,16 +195,34 @@ Mock menandatangani isi JSON asli dengan HMAC-SHA256 heksadesimal pada `X-Mock-S
 4. Seed gateway sandbox terpisah dengan tarif dan metode yang disetujui. Uji kegagalan jaringan, callback berulang, transaksi bersamaan dan data PostgreSQL multi-koneksi. Uji pemrosesan ulang yang aman setelah restart. Rekonsiliasi semua percobaan lama meskipun metode sudah dinonaktifkan.
 5. Registrasi worker supplier nyata, pemetaan produk, kontrol margin, pemantauan, persetujuan refund dan aktivasi production merupakan pekerjaan terpisah. Jangan sekadar mematikan SHOP_DEMO untuk menerima transaksi. Saat ini kedua jalur live tertutup.
 
-## QiosPay sandbox
+## QiosPay My PG
 
-Adapter `backend/src/shop/billing/qiospay.ts` hanya untuk uji lokal dengan `SHOP_DEMO=true`. Jalur live belum ada, dan key selain `qp_test_` membuat backend menolak menyala.
+Adapter `backend/src/shop/billing/qiospay.ts` memakai mode My PG. Uang pembeli langsung masuk ke QRIS milik toko, dan QiosPay hanya mendeteksi pembayaran lewat aplikasi di HP toko. Tagihan dari akun yang tidak dalam mode My PG ditolak, karena uangnya akan ditampung QiosPay.
+
+Pembeli membayar nominal pesanan ditambah kode unik, paling banyak Rp999. Kode unik masuk ke total pesanan sebagai biaya pembeli setelah tagihan dibuat. Cek status memakai ID tagihan QiosPay, karena API mereka menjawab 404 untuk `order_id` berbentuk UUID. Pembatalan dan refund tidak tersedia, jadi refund dilakukan manual dari rekening toko.
+
+### Sandbox
+
+Hanya untuk uji lokal dengan `SHOP_DEMO=true`. Key selain `qp_test_` membuat backend menolak menyala.
 
 1. Buat API key sandbox di menu Dokumentasi API > Sandbox. Isi `QIOSPAY_SANDBOX_API_KEY` dan `QIOSPAY_SANDBOX_SECRET` di `backend/.env`.
 2. Jalankan `pnpm --dir backend db:seed:shop`, lalu nyalakan backend dan Shop. Metode "QRIS (QiosPay sandbox)" muncul di checkout.
 3. Buat pesanan, lalu buka Simulator Tagihan di QiosPay dan pilih Lunas, Kedaluwarsa atau Batal.
-4. Klik Cek status di halaman pembayaran. Webhook tidak wajib untuk uji ini. Untuk menguji webhook, buat tunnel HTTPS ke port 4002 dan isi callback sandbox dengan `https://<tunnel>/api/shop/payments/webhooks/qiospay`.
+4. Klik Cek status di halaman pembayaran. Untuk menguji webhook, buat tunnel HTTPS ke port 4002 dan isi callback sandbox dengan `https://<tunnel>/api/shop/payments/webhooks/qiospay`.
 
-Pembeli membayar nominal pesanan ditambah kode unik. Total di Shop dan pembukuan tetap memakai nominal pesanan. Kode unik hanya tampil di petunjuk pembayaran dan halaman QiosPay. Pembatalan dan refund tidak tersedia lewat adapter ini. Sebelum jalur live dibuat, tentukan pembukuan kode unik dan pastikan tarif mode My PG.
+### Live
+
+1. Di QiosPay, daftarkan QRIS toko, pasang aplikasi My PG di HP Android, pastikan statusnya online, dan isi Saldo Aktif.
+2. Di `backend/.env` server, isi `QIOSPAY_API_KEY` (`qp_live_`) dan `QIOSPAY_PRIVATE_KEY`. Pastikan `SHOP_ALLOW_PAYMENT=true` dan `SHOP_STOREFRONT_URL` memakai https. Lalu deploy.
+3. Isi Callback URL di menu Toko & API Key dengan `https://api.pawa.my.id/api/shop/payments/webhooks/qiospay-live`, lalu klik Tes callback.
+4. Nyalakan metode "QRIS (ditambah kode unik)" di panel admin. Metode ini mulai nonaktif. Sesuaikan tarifnya bila penerbit QRIS toko juga memotong biaya.
+5. Lakukan satu pembelian kecil dengan uang sendiri. Cocokkan uang masuk, status pesanan dan potongan Saldo Aktif sebelum membukanya untuk pembeli.
+
+Pesanan yang lunas menunggu admin dan tidak membeli ke supplier. Untuk berhenti menerima pembayaran, matikan metodenya di panel admin. Tagihan yang sudah terbuka tetap diperiksa.
+
+Bila HP mati atau notifikasi terlewat, uang masuk ke rekening tetapi pesanan berakhir kedaluwarsa. Cocokkan mutasi rekening dengan nominal berkode unik secara rutin.
+
+Tarif awal dicatat Rp50 ditambah 0,3%, sedikit di atas skema Persen. Pembukuan menganggap kode unik habis untuk biaya, padahal uangnya masuk ke rekening toko. Catat selisihnya sebagai penyesuaian saat rekonsiliasi pencairan.
 
 ## Verifikasi
 

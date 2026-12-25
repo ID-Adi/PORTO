@@ -105,15 +105,18 @@ export async function initialize(db: ShopDb, p: Payment) {
   if (p.status !== "CREATED") return p;
   const [source] = await db.select({ origin: orders.origin }).from(orders).where(eq(orders.id, p.orderId));
   guardGateway("payment", source.origin, p.paymentGateway);
-  const result = await gateway(db, p.paymentGateway).createPayment(p);
+  const { surcharge = "0", ...result } = await gateway(db, p.paymentGateway).createPayment(p);
+  // Total pesanan harus sama dengan yang benar-benar dibayar pembeli.
+  const plus = (value: string) => (BigInt(value) + BigInt(surcharge)).toString();
+  const bill = { customerFee: plus(p.customerFee), fee: plus(p.fee), totalAmount: plus(p.totalAmount!) };
   return db.transaction(async tx => {
     const [order] = await tx.select().from(orders).where(eq(orders.id, p.orderId)).for("update");
-    const [opened] = await tx.update(payments).set({ ...result, status: "PENDING", externalStatus: "PENDING",
+    const [opened] = await tx.update(payments).set({ ...result, ...bill, status: "PENDING", externalStatus: "PENDING",
       nextCheckAt: new Date(Math.min(Date.now() + 60000, p.expiredAt!.getTime())) })
       .where(and(eq(payments.id, p.id), eq(payments.status, "CREATED"))).returning();
     if (!opened) return (await tx.select().from(payments).where(eq(payments.id, p.id)))[0];
     if (!order.paidAt && order.status === "WAITING_PAYMENT") {
-      await tx.update(orders).set({ paymentStatus: "PENDING" }).where(eq(orders.id, p.orderId));
+      await tx.update(orders).set({ paymentStatus: "PENDING", customerFee: bill.customerFee, grandTotal: bill.totalAmount }).where(eq(orders.id, p.orderId));
       await notify(tx, p.orderId, "INVOICE", p.id);
     }
     await tx.insert(paymentHistory).values({ paymentId: p.id, currentStatus: "PENDING", previousStatus: "CREATED", source: "gateway" });

@@ -24,6 +24,7 @@ export interface PaymentGateway {
   calculateFee: typeof calculateFee;
   createPayment(payment: Payment): Promise<{
     externalPaymentId: string; paymentInstructions: string; qrCode?: string; virtualAccountNumber?: string; paymentUrl?: string;
+    /** Tambahan yang ditentukan gateway dan ikut dibayar pembeli, misalnya kode unik. */ surcharge?: string;
   }>;
   getPaymentStatus(payment: Payment): Promise<Receipt>;
   verifyWebhook(raw: string, headers: Headers): boolean;
@@ -103,9 +104,12 @@ export class MockPaymentGateway implements PaymentGateway {
 }
 
 // Register new strategies here only after validating their documented API and signature scheme.
-const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db, "sandbox"), "doku-live": db => new DokuGateway(db, "live"), qiospay: db => new QiosPayGateway(db) };
-const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: () => dokuConfigured("sandbox"), "doku-live": () => dokuConfigured("live"), qiospay: qiospayConfigured };
-export const isLiveGateway = (code: string) => code === "doku-live";
+const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db, "sandbox"), "doku-live": db => new DokuGateway(db, "live"), qiospay: db => new QiosPayGateway(db, "sandbox"), "qiospay-live": db => new QiosPayGateway(db, "live") };
+const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: () => dokuConfigured("sandbox"), "doku-live": () => dokuConfigured("live"), qiospay: () => qiospayConfigured("sandbox"), "qiospay-live": () => qiospayConfigured("live") };
+const liveCodes = ["doku-live", "qiospay-live"];
+export const isLiveGateway = (code: string) => liveCodes.includes(code);
+/** Ada gateway asli yang pembayarannya perlu diperiksa. */
+export const liveGatewayConfigured = () => liveCodes.some(code => usable[code]());
 /** Boleh ditawarkan di checkout. Mematikan SHOP_ALLOW_PAYMENT menutup pembayaran baru, tetapi yang sudah dibuat tetap diperiksa. */
 export function gatewayAvailable(code: string, sandbox: boolean) {
   return Object.hasOwn(adapters, code) && sandbox === !isLiveGateway(code) && usable[code]() && (sandbox || shopConfig().env.SHOP_ALLOW_PAYMENT);
@@ -116,4 +120,4 @@ export function gateway(db: ShopDb, code: string) {
   return adapters[code](db);
 }
 
-export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : code === "doku" || code === "qiospay" ? "sandbox" : "live");
+export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : isLiveGateway(code) ? "live" : "sandbox");

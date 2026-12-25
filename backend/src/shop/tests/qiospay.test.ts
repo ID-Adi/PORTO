@@ -23,7 +23,7 @@ const app = billingRoutes(db, async h => h.get("x-actor") === "buyer" ? buyer : 
 // QiosPay tiruan menurut dokumentasi. order_id yang sama mengembalikan tagihan yang sama.
 type Bill = Record<string, unknown> & { id: string; ref_id: string; status: string; amount: number };
 const bills = new Map<string, Bill>(), created: Record<string, any>[] = [];
-let mode: "ok" | "lost" | "denied" | "hijack" | "total" = "ok";
+let mode: "ok" | "lost" | "denied" | "hijack" | "total" | "platform" = "ok";
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string, init: RequestInit) => {
   const url = new URL(input);
@@ -37,7 +37,7 @@ globalThis.fetch = (async (input: string, init: RequestInit) => {
     if (!bill) {
       created.push(body);
       const id = randomUUID();
-      bill = { id, mode: "test", ref_id: body.order_id, status: "pending", amount: body.amount, unique_code: 123, total_amount: body.amount + (mode === "total" ? 999 : 123),
+      bill = { id, mode: "test", channel: mode === "platform" ? "platform" : "personal", ref_id: body.order_id, status: "pending", amount: body.amount, unique_code: 123, total_amount: body.amount + (mode === "total" ? 999 : 123),
         pay_url: (mode === "hijack" ? "https://my.qiospay.com.evil.example/pay/" : "https://my.qiospay.com/pay/") + id, qris_content: "QIOSPAY-SANDBOX:" + id };
       bills.set(body.order_id, bill);
     }
@@ -77,7 +77,8 @@ const notice = (ref: string, change: object = {}) => ({ event: "invoice.paid", m
 test("checkout opens the hosted page, shows the exact total, and sends no buyer data", async () => {
   const p = await createInvoice(db, buyer, input());
   assert.equal(p.status, "PENDING");
-  assert.equal(p.totalAmount, "129000");
+  assert.deepEqual([p.totalAmount, p.customerFee, p.netAmount], ["129123", "123", "128563"]);
+  assert.deepEqual([(await order()).grandTotal, (await order()).customerFee], ["129123", "123"]);
   assert.match(p.paymentUrl!, /^https:\/\/my\.qiospay\.com\/pay\//);
   assert.match(p.paymentInstructions!, /Rp129\.123.*Rp123/);
   assert.equal(created[0].amount, 129000);
@@ -97,7 +98,7 @@ test("a lost response reuses the first bill, and a foreign link or wrong total i
   mode = "ok";
   assert.equal((await createInvoice(db, buyer, dto)).status, "PENDING");
   assert.equal(created.length, 1);
-  for (const [bad, error] of [["hijack", /MISMATCH/], ["total", /MISMATCH/], ["denied", /GATEWAY_TIMEOUT/]] as const) {
+  for (const [bad, error] of [["hijack", /MISMATCH/], ["total", /MISMATCH/], ["denied", /GATEWAY_TIMEOUT/], ["platform", /METHOD_UNAVAILABLE/]] as const) {
     mode = bad;
     await assert.rejects(createInvoice(db, buyer, input()), error);
   }
@@ -123,9 +124,9 @@ test("a signed claim the API does not confirm, or with another amount, pays noth
   await send(notice(ref));
   assert.equal((await order()).paidAt, null);
   assert.equal((await db.select().from(webhooks))[0].processingStatus, "DONE");
-  await send({ ...notice(ref, { amount: 1 }), event: "invoice.expired" });
+  await send({ ...notice(ref, { total_amount: 1 }), event: "invoice.expired" });
   assert.equal((await db.select().from(webhooks).where(eq(webhooks.errorMessage, "MISMATCH"))).length, 1);
-  pay(ref, { amount: 1000 });
+  pay(ref, { total_amount: 1000 });
   await assert.rejects(reconcile(db, p, "test"), /MISMATCH/);
   assert.equal((await order()).paidAt, null);
 });

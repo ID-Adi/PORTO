@@ -3,8 +3,7 @@ import { and, desc, eq, inArray, lte } from "drizzle-orm";
 import { gateways, orderItems, orders, paymentHistory, payments, providerOrders, providers, statusHistory, webhooks } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { initialize } from "./checkout.js";
-import { dokuConfigured } from "./doku.js";
-import { gateway, isLiveGateway, type Payment } from "./gateway.js";
+import { gateway, isLiveGateway, liveGatewayConfigured, type Payment } from "./gateway.js";
 import { notify } from "./notices.js";
 import { postPayment } from "../journal.js";
 
@@ -153,7 +152,7 @@ export async function sweep(db: ShopDb) {
 
 /** Production tidak punya worker terpisah, jadi pembayaran asli diperiksa di proses API. Aman bila lebih dari satu proses berjalan. */
 export function startPaymentSweeper(db: ShopDb) {
-  if (!dokuConfigured("live")) return;
+  if (!liveGatewayConfigured()) return;
   let busy = false;
   setInterval(async () => {
     if (busy) return;
