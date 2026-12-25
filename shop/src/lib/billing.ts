@@ -7,13 +7,14 @@ export type Listed = Summary & { expiredAt: string;
   items: { name: string; variant: string; quantity: number; delivered: number; thumbnail: string | null }[] };
 export type Unit = { id: number; unit: number; status: string; type: string; deliveredAt: string | null; maskedKey: string | null;
   activationEmail: string | null; activationEta: string | null; hasInstructions: boolean };
+export type DeliveryFile = { id: number; name: string; mimeType: string; size: number };
 export type Secret = { deliveredKey: string | null; activationEmail: string | null; activationInstructions: unknown[] };
 export type Detail = Summary & {
   serverTime: string; subtotal: string; discount: string;
   refunds: { amount: string; status: string }[];
   support: string | null; timeline: { status: string; at: string }[];
   lines: { id: number; name: string; variant: string; quantity: number; subtotal: string; status: string; slug: string;
-    delivered: number; refunded: number; guide: string | null; terms: string | null; deliveries: Unit[] }[];
+    delivered: number; refunded: number; files: DeliveryFile[]; guide: string | null; terms: string | null; deliveries: Unit[] }[];
   payment: { id: number; status: string; method: string; paymentMethodId: number; simulator: boolean; canCancel: boolean; paymentUrl: string | null;
     expiredAt: string; customerFee: string; totalAmount: string; paymentInstructions: string;
     qrCode: string | null; virtualAccountNumber: string | null } | null;
@@ -59,6 +60,17 @@ export async function api<T>(path: string, body?: object, method = body ? "POST"
   const data = await res.json().catch(() => null);
   if (!res.ok || !data) throw new ApiError(errors[data?.error] ?? "Permintaan gagal. Silakan coba lagi.", data?.error ?? "");
   return data;
+}
+
+/** Lampiran diambil lewat POST karena setiap pengambilan dicatat dan butuh sesi pembeli. */
+export async function downloadFile(file: DeliveryFile) {
+  if (!base) throw Error("Layanan toko belum terhubung. Coba lagi nanti.");
+  const res = await fetch(new URL("/api/shop/delivery-files/" + file.id, base), { method: "POST", body: "{}", headers: { "Content-Type": "application/json" },
+    credentials: "include", cache: "no-store", redirect: "error", signal: AbortSignal.timeout(60000) }).catch(() => { throw new NetworkFailure("Koneksi terputus. Periksa jaringan, lalu coba lagi."); });
+  if (!res.ok) { const data = await res.json().catch(() => null); throw new ApiError(errors[data?.error] ?? "File belum bisa diunduh. Coba lagi.", data?.error ?? ""); }
+  const url = URL.createObjectURL(await res.blob());
+  Object.assign(document.createElement("a"), { href: url, download: file.name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
 const states: Record<string,string> = {

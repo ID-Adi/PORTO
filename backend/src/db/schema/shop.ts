@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  boolean, check, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable,
+  boolean, check, customType, foreignKey, index, integer, jsonb, numeric, pgEnum, pgTable,
   serial, text, timestamp, unique, uniqueIndex, varchar, type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 import { user } from "./auth.js";
@@ -227,6 +227,17 @@ export const deliveries = pgTable("shop_order_deliveries", {
 }, t => [
   foreignKey({ name: "shop_delivery_order_fk", columns: [t.providerOrderId], foreignColumns: [providerOrders.id] }),
   unique().on(t.providerOrderId, t.unitIndex), check("shop_unit_index", sql`${t.unitIndex} >= 0`),
+]);
+
+const bytes = customType<{ data: Buffer; driverData: Uint8Array }>({ dataType: () => "bytea", fromDriver: v => Buffer.from(v) });
+/** Lampiran pengiriman manual per item. Isinya terenkripsi seperti isi unit. */
+export const deliveryFiles = pgTable("shop_delivery_files", {
+  ...base(), providerOrderId: integer("provider_order_id").notNull(), position: integer("position").notNull(),
+  name: text("name").notNull(), mimeType: text("mime_type").notNull(), size: integer("size").notNull(),
+  contentEncrypted: bytes("content_encrypted").notNull(),
+}, t => [
+  foreignKey({ name: "shop_delivery_file_order_fk", columns: [t.providerOrderId], foreignColumns: [providerOrders.id] }),
+  unique("shop_delivery_file_position").on(t.providerOrderId, t.position), check("shop_delivery_file_size", sql`${t.size} > 0`),
 ]);
 
 export const syncLogs = pgTable("shop_provider_sync_logs", {

@@ -14,6 +14,7 @@ import { finance, journalPage, journalQuery, reportDto } from "../admin/report.j
 import { changeSettlement, createSettlement, listSettlements, receiptDto, receiveSettlement, settlementDetail, settlementDto, settlementStateDto, unsettled } from "../admin/settlement.js";
 import { changeVariant, detail, inventory, orderList, priceDto, queryDto, rateDto, saveRate } from "../admin/store.js";
 import { balanceDecision, balanceHistory, checkBalance, configureSupplier, liveSupplierCodes, resolveBalance, supplierCodes, supplierOverview, supplierSnapshot, syncSupplier } from "../admin/supplier.js";
+import { maxDeliveryBody, openFile } from "../attachments.js";
 import { ProviderError } from "../providers/contract.js";
 import { shopOrigins } from "../../auth/create-auth.js";
 import { financialAudit, gateways, methods, orderItems, orders, shopProducts, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
@@ -23,8 +24,8 @@ import { buyerChatRoutes, staffChatRoutes } from "../chat-routes.js";
 import { isBlocked, offer } from "../checkout.js";
 import type { ShopDb } from "../database.js";
 import { CatalogFeed } from "../live.js";
-import { purchaseForOwner, resolveReview, revealDelivery, reviewDto } from "../fulfillment.js";
-import { listStaff, permissionsOf, requirePermission, saveStaff, staffDto, type Actor, type Permission } from "../permissions.js";
+import { isManual, purchaseForOwner, resolveReview, revealDelivery, reviewDto } from "../fulfillment.js";
+import { canReveal, listStaff, permissionsOf, requirePermission, saveStaff, staffDto, type Actor, type Permission } from "../permissions.js";
 import { readSettings, saveSettings, settingsDto } from "../settings.js";
 import * as store from "../store.js";
 import { rupiah } from "../pricing.js";
@@ -49,7 +50,7 @@ const allowed = new Set(["LIMIT","METHOD_UNAVAILABLE","UNAVAILABLE","INVALID_VOU
   "ACTIVATION_EMAILS_REQUIRED","REFUND_LIMIT","MISMATCH","DUPLICATE_LINE","PRICE_CHANGED","GATEWAY_TIMEOUT",
   "QUOTE_INVALID","QUOTE_EXPIRED","REFUND_ALLOCATION","REFUND_EXISTS","FOUR_EYES","CAPABILITY_UNAVAILABLE","VERSION_CONFLICT",
   "SLUG_USED","SKU_USED","ARCHIVED","CATEGORY_USED","NOT_SELLABLE","TARGET_IMPOSSIBLE","REFERENCE_REQUIRED","REFERENCE_USED","ALREADY_PURCHASED",
-  "CONFIRMATION_REQUIRED","UNIT_COUNT","ALREADY_SETTLED","PENDING_PURCHASES","STALE_BALANCE","FORMAT_UNAVAILABLE"]);
+  "CONFIRMATION_REQUIRED","UNIT_COUNT","FILE_TYPE","FILE_SIZE","ALREADY_SETTLED","PENDING_PURCHASES","STALE_BALANCE","FORMAT_UNAVAILABLE"]);
 // Alasan proteksi harga hanya untuk admin. Pembeli melihat produk sebagai tidak tersedia.
 const internal = new Set(["RATE_REQUIRED","RATE_STALE","MARGIN_BLOCKED","COST_REVIEW"]);
 // Tab pesanan pembeli. Setiap status pesanan masuk tepat satu tab.
@@ -145,7 +146,9 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   buyerChatRoutes(app, db, identify, chatFeed);
 
   for (const path of ["/shop/*", "/admin/shop/*"]) {
-    app.use(path, bodyLimit({ maxSize: 65536 }), async (c, next) => {
+    const small = bodyLimit({ maxSize: 65536 });
+    // Pengiriman manual membawa lampiran. Batasnya sendiri dipasang di rute, sesudah izin diperiksa.
+    app.use(path, (c, next) => /\/admin\/shop\/order-items\/\d+\/resolve$/.test(c.req.path) ? next() : small(c, next), async (c, next) => {
       c.header("Cache-Control", "no-store");
       const origin = c.req.header("Origin");
       const admin = path.startsWith("/admin");
@@ -237,6 +240,12 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   });
   // Isi pengiriman hanya keluar lewat aksi eksplisit yang tercatat.
   app.post("/shop/deliveries/:id/reveal", async c => c.json(await revealDelivery(db, c.get("actor"), id(c), "owner")));
+  const download = (c: Context, file: Awaited<ReturnType<typeof openFile>>) => {
+    c.header("Content-Disposition", "attachment; filename*=UTF-8''" + encodeURIComponent(file.name).replace(/['()*]/g, ch => "%" + ch.charCodeAt(0).toString(16)));
+    c.header("X-Content-Type-Options", "nosniff");
+    return c.body(new Uint8Array(file.data), 200, { "Content-Type": file.type });
+  };
+  app.post("/shop/delivery-files/:id", async c => download(c, await openFile(db, c.get("actor"), id(c), "owner")));
   app.get("/shop/cart", async c => c.json(await store.readCart(db, c.get("actor").id)));
   app.put("/shop/cart/items", async c => c.json(await store.putCart(db, c.get("actor").id, store.cartLine.parse(await c.req.json()))));
   app.post("/shop/cart/remove", async c => c.json(await store.removeCart(db, c.get("actor").id,
@@ -301,10 +310,17 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
 
   // Pesanan
   app.get("/admin/shop/orders", need("shop.order.review"), async c => c.json(await orderList(db, queryDto.parse(c.req.query()))));
-  app.get("/admin/shop/orders/:id", need("shop.order.review"), async c => c.json(await detail(db, id(c))));
-  app.post("/admin/shop/order-items/:id/resolve", need("shop.order.review"), async c => c.json(await resolveReview(db, c.get("actor").id, id(c), await body(c, reviewDto))));
-  app.post("/admin/shop/deliveries/:id/reveal", need("shop.delivery.reveal"), async c =>
-    c.json(await revealDelivery(db, c.get("actor"), id(c), await body(c, z.strictObject({ reason: z.string().trim().min(5).max(300) })))));
+  app.get("/admin/shop/orders/:id", need("shop.order.review"), async c => c.json(await detail(db, id(c), c.get("actor"))));
+  app.post("/admin/shop/order-items/:id/resolve", need("shop.order.review"), bodyLimit({ maxSize: maxDeliveryBody, onError: c => c.json({ error: "FILE_SIZE" }, 413) }), async c => c.json(await resolveReview(db, c.get("actor").id, id(c), await body(c, reviewDto))));
+  app.post("/admin/shop/deliveries/:id/reveal", async c => {
+    if (!await canReveal(db, c.get("actor"), await isManual(db, id(c)))) throw Error("FORBIDDEN");
+    return c.json(await revealDelivery(db, c.get("actor"), id(c), await body(c, z.strictObject({ reason: z.string().trim().min(5).max(300) }))));
+  });
+  // Lampiran hanya ada di pengiriman manual.
+  app.post("/admin/shop/delivery-files/:id", async c => {
+    if (!await canReveal(db, c.get("actor"), true)) throw Error("FORBIDDEN");
+    return download(c, await openFile(db, c.get("actor"), id(c), "staff"));
+  });
 
   // Katalog dan harga
   app.get("/admin/shop/inventory", need("shop.product.manage"), async c => {

@@ -103,7 +103,7 @@ test("a paid live order waits for an admin and never reaches a supplier", async 
 test("an admin delivers by hand once, the buyer opens it, and the books carry the real cost", async () => {
   const p = await createInvoice(db, buyer, { idempotencyKey: randomUUID(), paymentMethodId: (await bri()).id, lines: [{ productVariantId: variantId, quantity: 2 }] });
   const [item] = await db.select().from(orderItems);
-  const send = (keys: string[], cost = "3.5") => resolveReview(db, "admin", item.id, { action: "DELIVER", keys, cost, externalOrderId: "SUP-1" });
+  const send = (keys: string[], cost = "3,5") => resolveReview(db, "admin", item.id, { action: "DELIVER", keys, cost, externalOrderId: "SUP-1" });
   await assert.rejects(send(["a", "b"]), /INVALID_STATE/);
   pay(p.merchantReference!);
   await db.update(payments).set({ nextCheckAt: new Date(0) });
@@ -131,6 +131,57 @@ test("an admin delivers by hand once, the buyer opens it, and the books carry th
   assert.match(mails.find(m => m.to === "staff@example.org")!.text, /menunggu dikirim[^]*admin\/shop/);
   assert.ok(mails.some(m => m.to === buyer.email && /Produk sudah siap/.test(m.text)));
   assert.doesNotMatch(JSON.stringify(mails), /pw1|pw2/);
+});
+
+test("attachments travel with a manual delivery, stay sealed, and only open for the buyer and the admin", async () => {
+  const owner = { id: "boss", email: "boss@example.org", name: "Boss" }, other = { id: "stranger", email: "stranger@example.org", name: "Stranger" };
+  await db.insert(schema.user).values([owner, other]).onConflictDoNothing();
+  process.env.ADMIN_EMAIL = owner.email;
+  const people = { boss: owner, stranger: other, buyer } as Record<string, typeof owner>;
+  const api = billingRoutes(db, async h => people[h.get("x-actor") ?? ""] ?? null);
+  const call = (path: string, who: string, body?: object) => api.request(path, { method: body ? "POST" : "GET", body: body && JSON.stringify(body),
+    headers: { "x-actor": who, Origin: who === "boss" ? "https://pawa.my.id" : "https://shop.pawa.my.id", ...(body && { "Content-Type": "application/json" }) } });
+  const p = await buy(), [item] = await db.select().from(orderItems);
+  pay(p.merchantReference!);
+  await db.update(payments).set({ nextCheckAt: new Date(0) });
+  await sweep(db);
+  const b64 = (s: string | Buffer) => Buffer.from(s as string).toString("base64");
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), randomBytes(200_000)]);
+  const send = (files: object[], cost = "0,17") => call(`/admin/shop/order-items/${item.id}/resolve`, "boss", { action: "DELIVER", keys: ["kode-rahasia"], cost, files });
+  const code = async (r: Response | Promise<Response>) => { const x = await r; return [x.status, (await x.json() as { error?: string }).error]; };
+  assert.deepEqual(await code(send([{ name: "palsu.pdf", content: b64("<script>") }])), [409, "FILE_TYPE"]);
+  assert.deepEqual(await code(send([{ name: "halaman.html", content: b64("<b>x</b>") }])), [409, "FILE_TYPE"]);
+  assert.deepEqual(await code(send([{ name: "../x.md", content: b64("x") }])), [400, "INVALID_INPUT"]);
+  const half = Buffer.concat([Buffer.from("%PDF-1.7"), Buffer.alloc(4.2 * 1024 * 1024)]);
+  assert.deepEqual(await code(send([{ name: "a.pdf", content: b64(half) }, { name: "b.pdf", content: b64(half) }])), [409, "FILE_SIZE"]);
+  assert.equal((await send(Array.from({ length: 3 }, () => ({ name: "a.pdf", content: b64(half) })))).status, 413);
+  assert.deepEqual([(await order()).status, (await db.select().from(schema.deliveryFiles)).length], ["MANUAL_REVIEW", 0]);
+  const done = await send([{ name: "Petunjuk (1).md", content: b64("# Cara masuk") }, { name: "bukti.png", content: b64(png) }]);
+  assert.equal(done.status, 200);
+  const stored = await db.select().from(schema.deliveryFiles);
+  assert.ok(stored.every(f => !f.contentEncrypted.includes("Cara masuk") && f.size > 0));
+  assert.equal(Number((await db.select().from(providerOrders))[0].amount), 0.17);
+  const mine = (await purchaseForOwner(db, buyer.id, (await order()).invoiceNumber))!.lines[0];
+  assert.deepEqual(mine.files.map(f => [f.name, f.mimeType]), [["Petunjuk (1).md", "text/markdown"], ["bukti.png", "image/png"]]);
+  const got = await call("/shop/delivery-files/" + mine.files[1].id, "buyer", {});
+  assert.ok(Buffer.from(await got.arrayBuffer()).equals(png));
+  assert.match(got.headers.get("content-disposition")!, /^attachment/);
+  assert.equal(got.headers.get("x-content-type-options"), "nosniff");
+  assert.equal((await call("/shop/delivery-files/" + mine.files[0].id, "stranger", {})).status, 404);
+  assert.equal((await call("/admin/shop/delivery-files/" + mine.files[0].id, "stranger", {})).status, 403);
+  assert.equal(await (await call("/admin/shop/delivery-files/" + mine.files[0].id, "boss", {})).text(), "# Cara masuk");
+  // Admin bawaan boleh membuka lagi isi yang ditulisnya sendiri, dan pembukaannya tercatat.
+  const view = await (await call("/admin/shop/orders/" + p.orderId, "boss")).json() as Awaited<ReturnType<typeof detail>>;
+  assert.deepEqual([view.lines[0].canReveal, view.lines[0].files.length, Number(view.lines[0].charged)], [true, 2, 0.17]);
+  assert.doesNotMatch(JSON.stringify(view), /kode-rahasia/);
+  const opened = await call(`/admin/shop/deliveries/${view.lines[0].units[0].id}/reveal`, "boss", { reason: "Dibuka lagi" });
+  assert.equal((await opened.json() as { deliveredKey: string }).deliveredKey, "kode-rahasia");
+  const audit = (await db.select().from(schema.financialAudit)).map(a => a.action);
+  assert.ok(audit.includes("DELIVERY_REVEAL") && audit.filter(a => a === "DELIVERY_FILE").length === 2);
+  const list = await (await call("/admin/shop/orders", "boss")).json() as { rows: { suppliers: string }[] };
+  assert.equal(list.rows[0].suppliers, (await db.select().from(providers).where(eq(providers.code, "supplier-uji")))[0].name);
+  await db.update(orders).set({ paymentStatus: "REFUNDED" });
+  assert.equal((await call("/shop/delivery-files/" + mine.files[0].id, "buyer", {})).status, 409);
 });
 
 test("a bank that is not active at DOKU is named as the problem, and the same order works once it is", async () => {

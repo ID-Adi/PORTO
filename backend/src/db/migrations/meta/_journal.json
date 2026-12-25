@@ -225,6 +225,13 @@
       "when": 1798131999786,
       "tag": "0031_shop_chat",
       "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1798180844096,
+      "tag": "0032_tranquil_the_santerians",
+      "breakpoints": true
     }
   ]
 }

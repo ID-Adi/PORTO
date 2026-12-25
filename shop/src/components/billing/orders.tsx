@@ -4,9 +4,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { ArrowRight, Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
+import { ArrowRight, Check, Copy, Download, ExternalLink, RefreshCw } from "lucide-react";
 import { encode } from "uqr";
-import { api, NetworkFailure, label, localDate, methodName, money, orderHint, orderTabs, remaining, type Detail, type Listed, type OrderTab, type Secret, type Unit } from "@/lib/billing";
+import { api, downloadFile, NetworkFailure, label, localDate, methodName, money, orderHint, orderTabs, remaining, type DeliveryFile, type Detail, type Listed, type OrderTab, type Secret, type Unit } from "@/lib/billing";
 import { Cover } from "../catalog/cover";
 import { Button } from "../ui/button";
 import { LinkedText } from "../ui/linked-text";
@@ -145,11 +145,30 @@ function Delivery({ unit }: { unit: Unit }) {
     {unit.activationEmail && <span>Aktivasi ke {unit.activationEmail}</span>}
     {unit.activationEta && unit.status !== "DELIVERED" && <span className="text-muted">Perkiraan {unit.activationEta}</span>}
     {(unit.maskedKey || unit.hasInstructions) && <div className="flex flex-wrap items-center justify-between gap-3">
-      <code>{secret?.deliveredKey ?? unit.maskedKey ?? "Petunjuk aktivasi tersedia"}</code>
+      <code className="min-w-0 whitespace-pre-wrap">{secret?.deliveredKey ?? unit.maskedKey ?? "Petunjuk aktivasi tersedia"}</code>
       <span className="flex gap-3">{secret?.deliveredKey && <Clipboard value={secret.deliveredKey} title="lisensi" />}
         <button className="text-xs underline" disabled={busy} onClick={() => secret ? setSecret(undefined) : void reveal()}>{busy ? "Membuka…" : secret ? "Sembunyikan" : "Tampilkan"}</button></span>
     </div>}
     {secret?.activationInstructions.filter(v => typeof v === "string").map((s, i) => <span key={i}>{String(s)}</span>)}
+    {error && <p role="alert">{error}</p>}
+  </div>;
+}
+
+function Files({ files }: { files: DeliveryFile[] }) {
+  const [busy, setBusy] = useState(0);
+  const [error, setError] = useState("");
+  async function get(file: DeliveryFile) {
+    setBusy(file.id);
+    try { await downloadFile(file); setError(""); }
+    catch (e) { setError((e as Error).message); }
+    finally { setBusy(0); }
+  }
+  return <div className="mt-3 grid gap-2 bg-subtle p-3">
+    <span className="text-[13px] text-muted">File dari PAWA Shop</span>
+    <ul className="grid gap-2">{files.map(f => <li key={f.id} className="flex min-w-0 items-center justify-between gap-3">
+      <span className="min-w-0 wrap-anywhere">{f.name} <span className="text-xs whitespace-nowrap text-muted">{f.size < 1048576 ? Math.max(1, Math.round(f.size / 1024)) + " KB" : (f.size / 1048576).toFixed(1).replace(".", ",") + " MB"}</span></span>
+      <button type="button" className="min-h-11 shrink-0 text-xs underline sm:min-h-0" aria-label={"Unduh " + f.name} disabled={busy > 0} onClick={() => void get(f)}><Download />{busy === f.id ? "Mengunduh…" : "Unduh"}</button>
+    </li>)}</ul>
     {error && <p role="alert">{error}</p>}
   </div>;
 }
@@ -243,6 +262,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
         <p className="mt-1">{money(item.subtotal)}</p>
         {item.quantity > 1 && <p className="mt-1 text-[13px] text-muted">{item.delivered} dari {item.quantity} unit terkirim{item.refunded > 0 && `, ${item.refunded} unit direfund`}</p>}
         {mode === "order" && item.deliveries.map(unit => <Delivery key={unit.id} unit={unit} />)}
+        {mode === "order" && item.files.length > 0 && <Files files={item.files} />}
         {mode === "order" && item.guide && <details className="mt-3"><summary className="cursor-pointer font-medium">Cara memakai</summary><p className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-line text-muted"><LinkedText text={item.guide} /></p></details>}
         {mode === "order" && item.terms && <details className="mt-2"><summary className="cursor-pointer font-medium">Ketentuan</summary><p className="mt-2 leading-relaxed wrap-anywhere whitespace-pre-line text-muted"><LinkedText text={item.terms} /></p></details>}
       </div>)}

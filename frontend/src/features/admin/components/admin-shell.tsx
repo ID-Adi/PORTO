@@ -55,12 +55,26 @@ const navItems = [
   { href: "/account", label: "Akun & Password", icon: KeyRound },
 ];
 
+/** Saat sidebar diciutkan, nama hanya ada di tooltip dan aria-label. */
+function RailTip({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="right" sideOffset={8}>
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function NavList({
   pathname,
   onNavigate,
+  collapsed = false,
 }: {
   pathname: string;
   onNavigate?: () => void;
+  collapsed?: boolean;
 }) {
   return (
     <nav className="flex flex-col gap-1">
@@ -69,22 +83,32 @@ function NavList({
           ? pathname === item.href
           : pathname.startsWith(item.href);
         const Icon = item.icon;
-        return (
+        const entry = (
           <Link
             key={item.href}
             href={item.href}
             onClick={onNavigate}
             aria-current={active ? "page" : undefined}
+            aria-label={collapsed ? item.label : undefined}
             className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors",
+              "flex items-center gap-3 rounded-md text-sm transition-colors",
+              collapsed ? "size-10 justify-center" : "px-3 py-2",
+              // `a { color: inherit }` di globals.css mengalahkan utility biasa.
               active
-                ? "bg-(--sidebar-primary) text-(--sidebar-primary-foreground)"
+                ? "bg-(--sidebar-primary) text-(--sidebar-primary-foreground)!"
                 : "text-(--sidebar-foreground) hover:bg-(--sidebar-accent) hover:text-(--sidebar-accent-foreground)",
             )}
           >
             <Icon className="size-4" />
-            {item.label}
+            {!collapsed && item.label}
           </Link>
+        );
+        return collapsed ? (
+          <RailTip key={item.href} label={item.label}>
+            {entry}
+          </RailTip>
+        ) : (
+          entry
         );
       })}
     </nav>
@@ -123,6 +147,8 @@ export function AdminShell({
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Panel toko butuh lebar untuk tabelnya, jadi sidebar tinggal ikon.
+  const collapsed = pathname.startsWith("/admin/shop");
 
   async function handleLogout() {
     await authClient.signOut();
@@ -132,33 +158,61 @@ export function AdminShell({
 
   return (
     <div className="flex min-h-screen">
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-(--sidebar-border) bg-(--sidebar) p-4 md:flex">
-        <div className="mb-6 flex items-start justify-between gap-3 px-3">
-          <Link href="/admin" className="min-w-0">
-            <div className="truncate text-lg font-semibold tracking-tight text-(--primary)">
-              PORTO Admin
+      <aside
+        className={cn(
+          "hidden shrink-0 flex-col border-r border-(--sidebar-border) bg-(--sidebar) md:flex",
+          collapsed ? "w-16 items-center px-3 py-4" : "w-64 p-4",
+        )}
+      >
+        {collapsed ? (
+          <>
+            <div className="mb-6">
+              <HomeBackButton />
             </div>
-            <div className="truncate text-xs text-(--muted-foreground)">
-              Content management
+            <NavList pathname={pathname} collapsed />
+            <div className="mt-auto border-t border-(--sidebar-border) pt-3">
+              <RailTip label={"Sign out · " + email}>
+                <Button
+                  variant="outline"
+                  size="icon"
+                  onClick={handleLogout}
+                  aria-label="Sign out"
+                >
+                  <LogOut className="size-4" />
+                </Button>
+              </RailTip>
             </div>
-          </Link>
-          <HomeBackButton />
-        </div>
-        <NavList pathname={pathname} />
-        <div className="mt-auto border-t border-(--sidebar-border) pt-3">
-          <div className="px-3 py-2 text-xs text-(--muted-foreground)">
-            Signed in as
-          </div>
-          <div className="px-3 pb-3 text-sm font-medium break-all">{email}</div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleLogout}
-            className="w-full justify-start gap-2"
-          >
-            <LogOut className="size-4" /> Sign out
-          </Button>
-        </div>
+          </>
+        ) : (
+          <>
+            <div className="mb-6 flex items-start justify-between gap-3 px-3">
+              <Link href="/admin" className="min-w-0">
+                <div className="truncate text-lg font-semibold tracking-tight text-(--primary)">
+                  PORTO Admin
+                </div>
+                <div className="truncate text-xs text-(--muted-foreground)">
+                  Content management
+                </div>
+              </Link>
+              <HomeBackButton />
+            </div>
+            <NavList pathname={pathname} />
+            <div className="mt-auto border-t border-(--sidebar-border) pt-3">
+              <div className="px-3 py-2 text-xs text-(--muted-foreground)">
+                Signed in as
+              </div>
+              <div className="px-3 pb-3 text-sm font-medium break-all">{email}</div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleLogout}
+                className="w-full justify-start gap-2"
+              >
+                <LogOut className="size-4" /> Sign out
+              </Button>
+            </div>
+          </>
+        )}
       </aside>
 
       <div className="flex min-w-0 flex-1 flex-col">

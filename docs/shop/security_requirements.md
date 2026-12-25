@@ -26,6 +26,8 @@ Validasi konfigurasi terpusat dengan Zod. Pisahkan flag akses baca, pembelian, p
 | Keuangan | shop.finance.view, shop.finance.post, shop.finance.reverse |
 | Akses khusus | shop.delivery.reveal, shop.settings.manage |
 
+Admin bawaan boleh membuka lagi isi dan lampiran yang dikirim manual tanpa shop.delivery.reveal. Isi dari supplier tetap membutuhkan izin itu. Keduanya tercatat di audit.
+
 ## Data sensitif
 
 - Rahasia hanya di konfigurasi server terlindungi. Jangan gunakan NEXT_PUBLIC, localStorage, source code, contoh env, dokumentasi, chat, log aplikasi atau database, pesan error maupun bundle klien untuk token sesi atau kunci privat.

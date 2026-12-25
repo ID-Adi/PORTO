@@ -4,7 +4,9 @@ import { financialAudit, orders, orderItems, orderStatus, payments, providerOrde
   statusHistory, shopProducts, variants, methods, exchangeRates, providers } from "../../db/schema/shop.js";
 import type { ShopDb } from "../database.js";
 import { isBlocked, offer } from "../checkout.js";
+import { filesOf } from "../attachments.js";
 import { readEmails } from "../fulfillment.js";
+import { canReveal, type Actor } from "../permissions.js";
 import { decimal } from "../pricing.js";
 
 export const queryDto = z.object({ q: z.string().trim().max(120).default(""), status: z.enum(orderStatus.enumValues).optional(),
@@ -14,6 +16,8 @@ export async function orderList(db: ShopDb, input: z.infer<typeof queryDto>) {
   const rows = await db.select({ id: orders.id, invoice: orders.invoiceNumber, email: orders.customerEmail, status: orders.status,
     payment: orders.paymentStatus, at: orders.createdAt, total: orders.grandTotal,
     products: sql<string>`(select string_agg(i.product_name, ', ' order by i.id) from shop_order_items i where i.order_id = shop_orders.id)`,
+    suppliers: sql<string | null>`(select string_agg(distinct s.name, ', ') from shop_order_items i join shop_provider_orders j on j.order_item_id = i.id
+      join shop_providers s on s.id = j.provider_id where i.order_id = shop_orders.id)`,
     doublePaid: sql<boolean>`exists(select 1 from shop_payments p where p.order_id = shop_orders.id and p.review_reason = 'DUPLICATE_PAYMENT')`,
   }).from(orders).where(and(input.status === "MANUAL_REVIEW" ? or(inArray(orders.status, ["MANUAL_REVIEW","REVIEW"]),
     sql`exists(select 1 from shop_payments p where p.order_id = shop_orders.id and p.review_reason = 'DUPLICATE_PAYMENT')`) :
@@ -22,7 +26,7 @@ export async function orderList(db: ShopDb, input: z.infer<typeof queryDto>) {
     .orderBy(desc(orders.id)).limit(16).offset(input.offset);
   return { rows: rows.slice(0,15), more: rows.length > 15 };
 }
-export async function detail(db: ShopDb, orderId: number) {
+export async function detail(db: ShopDb, orderId: number, actor?: Actor) {
   const [order] = await db.select({ invoice: orders.invoiceNumber, email: orders.customerEmail, status: orders.status,
     subtotal: orders.subtotal, discount: orders.discount, total: orders.grandTotal, payment: orders.paymentStatus,
     merchantFee: orders.paymentFee, customerFee: orders.customerFee, origin: orders.origin,
@@ -32,6 +36,7 @@ export async function detail(db: ShopDb, orderId: number) {
     estimated: orderItems.estimatedCost, actual: orderItems.actualCost, status: orderItems.status, reason: providerOrders.lastError,
     sealed: providerOrders.activationEmailsEncrypted, sealKey: providerOrders.idempotencyKey,
     product: providerOrders.externalProductId, unitCost: providerOrders.unitCost, currency: providerOrders.currency,
+    jobId: providerOrders.id, rate: providerOrders.exchangeRate, charged: providerOrders.amount, manual: sql<boolean>`coalesce(${providerOrders.externalStatus} = 'manual', false)`,
     provider: providers.name, reference: providerOrders.externalOrderId, discountShare: orderItems.discountShare, feeShare: orderItems.feeShare, subtotal: orderItems.subtotal,
     snapshot: orderItems.pricingSnapshot, purchaseStartedAt: providerOrders.purchaseStartedAt, attempts: providerOrders.retryCount,
     units: sql<{ id: number; unit: number; status: string; deliveredAt: string | null }[]>`coalesce((select json_agg(json_build_object('id', d.id, 'unit', d.unit_index + 1, 'status', d.status, 'deliveredAt', d.delivered_at) order by d.unit_index)
@@ -40,7 +45,10 @@ export async function detail(db: ShopDb, orderId: number) {
     .from(orderItems).innerJoin(providerOrders,eq(orderItems.id,providerOrders.orderItemId))
     .innerJoin(providers,eq(providers.id,providerOrders.providerId)).where(eq(orderItems.orderId,orderId));
   // Email aktivasi dibutuhkan saat admin membeli sendiri. Sesudah terkirim tidak ditampilkan lagi.
-  const lines = rows.map(({ sealed, sealKey, ...line }) => ({ ...line,
+  const files = await filesOf(db, rows.map(r => r.jobId));
+  const opens = { manual: !!actor && await canReveal(db, actor, true), supplier: !!actor && await canReveal(db, actor, false) };
+  const lines = rows.map(({ sealed, sealKey, jobId, ...line }) => ({ ...line, canReveal: line.manual ? opens.manual : opens.supplier,
+    files: files.filter(f => f.jobId === jobId).map(({ jobId: _, ...f }) => f),
     activationEmails: ["REVIEW", "WAITING"].includes(line.status) ? readEmails({ activationEmailsEncrypted: sealed, idempotencyKey: sealKey }) : [] }));
   const attempts = await db.select({ id: payments.id, method: payments.paymentMethod, total: payments.totalAmount,
     status: payments.status, reason: payments.reviewReason, accepted: payments.accepted, external: payments.externalPaymentId,

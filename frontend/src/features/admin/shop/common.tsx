@@ -33,6 +33,7 @@ const messages: Record<string,string> = {
   KEY_CONFLICT:"Catatan ini sudah diproses atau dikoreksi. Muat ulang data.", INVALID_STATE:"Status sudah berubah atau transaksi masih diproses.",
   REFUND_LIMIT:"Nominal atau jumlah unit melebihi sisa hak refund.", REFUND_ALLOCATION:"Rincian per item harus sama dengan nominal refund. Selisih hanya boleh dari biaya pelanggan.",
   FOUR_EYES:"Refund harus disetujui orang lain, bukan pemintanya.", CAPABILITY_UNAVAILABLE:"Tindakan ini tidak didukung untuk transaksi ini.", UNIT_COUNT:"Jumlah isi harus sama dengan jumlah unit.",
+  FILE_TYPE:"Isi file tidak cocok dengan jenisnya. Gunakan .md, .pdf, .png, .jpg, .webp atau .gif.", FILE_SIZE:"Lampiran terlalu besar. Maksimal 5 MB per file dan 8 MB seluruhnya.",
   LIMIT:"Periksa batas nominal.", NOT_FOUND:"Data tidak ditemukan.", VERSION_CONFLICT:"Pengaturan sudah diubah orang lain. Muat ulang lalu ulangi.",
   SLUG_USED:"Slug sudah dipakai.", SKU_USED:"SKU sudah dipakai.", ARCHIVED:"Data sudah diarsipkan.", CATEGORY_USED:"Kategori masih dipakai produk.",
   NOT_SELLABLE:"Belum ada varian yang bisa dijual. Periksa stok, kurs dan batas laba.", TARGET_IMPOSSIBLE:"Target margin tidak mungkin dicapai dengan biaya ini.",
@@ -45,13 +46,21 @@ const messages: Record<string,string> = {
 export const explain = (code: string) => messages[code] ?? code;
 export async function request<T>(path: string, body?: object, method = "POST"): Promise<T> {
   const response = await fetch(BACKEND_URL + "/api/admin/shop/" + path, {
-    credentials:"include", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(60000),
+    credentials:"include", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(body && "files" in body ? 180000 : 60000),
     ...(body && { method, body:JSON.stringify(body), headers:{"Content-Type":"application/json"} }),
   });
   if (response.status === 429) throw Error("Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.");
   const result = await response.json().catch(() => null);
   if (!response.ok || result == null) throw Error(messages[result?.error] ?? "Layanan Shop tidak tersedia.");
   return result;
+}
+export async function download(path: string, name: string) {
+  const response = await fetch(BACKEND_URL + "/api/admin/shop/" + path, { method:"POST", body:"{}", headers:{"Content-Type":"application/json"},
+    credentials:"include", cache:"no-store", redirect:"error", signal:AbortSignal.timeout(60000) });
+  if (!response.ok) throw Error(messages[(await response.json().catch(() => null))?.error] ?? "Berkas tidak bisa diunduh.");
+  const url = URL.createObjectURL(await response.blob());
+  Object.assign(document.createElement("a"),{href:url,download:name}).click();
+  setTimeout(() => URL.revokeObjectURL(url),60000);
 }
 export function useAdmin<T>(path: string | null) {
   return useQuery({ queryKey:["admin-shop",path], queryFn:() => request<T>(path!), enabled:path !== null, gcTime:0, retry:false,

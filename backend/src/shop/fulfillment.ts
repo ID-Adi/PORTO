@@ -7,6 +7,7 @@ import {
   deliveries, financialAudit, mockLedger, orderItems, orders, payments, productProviders, providerOrders as jobs, providerProducts, providers,
   refundLines, refunds, shopProducts, statusHistory, variants,
 } from "../db/schema/shop.js";
+import { fileDto, filesOf, maxFiles, saveFiles } from "./attachments.js";
 import type { ShopDb } from "./database.js";
 import { guardEffect } from "./config.js";
 import { postDeliveries, postPurchase } from "./journal.js";
@@ -220,7 +221,9 @@ export const reviewDto = z.discriminatedUnion("action", [
   // Isi per unit, urut. cost adalah total yang didebit supplier dalam mata uang supplier.
   z.strictObject({ action: z.literal("DELIVER"), externalOrderId: externalId.optional(),
     keys: z.array(z.string().trim().min(1).max(8000)).min(1).max(100).refine(k => new Set(k).size === k.length),
-    cost: z.string().regex(/^\d{1,12}(\.\d{1,10})?$/).refine(v => new Decimal(v).gt(0)),
+    // Koma desimal diterima karena panel berbahasa Indonesia. "0,17" sama dengan "0.17".
+    cost: z.string().trim().regex(/^\d{1,12}([.,]\d{1,10})?$/).transform(v => v.replace(",", ".")).refine(v => new Decimal(v).gt(0)),
+    files: z.array(fileDto).max(maxFiles).default([]),
     reason: z.string().trim().min(5).max(300).default("Dikirim manual") }),
 ]);
 /**
@@ -260,6 +263,7 @@ export async function resolveReview(db: ShopDb, actor: string, itemId: number, i
       const [line] = await tx.select().from(orderItems).where(eq(orderItems.id, itemId));
       await persistUnits(tx, job, { orderId: data.externalOrderId ?? "manual", status: "delivered", product: { id: job.externalProductId, name: line.productName },
         quantity: job.quantity, amount: data.cost, deliveredKey: null, deliveredKeys: data.keys }, now);
+      await saveFiles(tx, job, data.files);
       const actualCost = await postPurchase(tx, job, order, data.cost, now);
       await postDeliveries(tx, job, line, order, actualCost);
       await tx.update(orderItems).set({ actualCost, profit: realized(line.subtotal, actualCost, "1", line.feeShare, line.discountShare).grossProfit }).where(eq(orderItems.id, itemId));
@@ -302,11 +306,12 @@ export async function purchaseForOwner(db: ShopDb, customerId: string, invoice: 
   }).from(orderItems).innerJoin(jobs, eq(orderItems.id, jobs.orderItemId))
     .innerJoin(variants, eq(variants.id, orderItems.productVariantId)).innerJoin(shopProducts, eq(shopProducts.id, variants.productId))
     .where(eq(orderItems.orderId, order.id)).orderBy(orderItems.id);
+  const files = await filesOf(db, items.map(i => i.jobId));
   const lines = [];
   for (const { jobId, key, ...item } of items) {
     const units = await db.select().from(deliveries).where(eq(deliveries.providerOrderId, jobId)).orderBy(deliveries.unitIndex);
     // Kunci tidak ikut di respons detail. Hanya aksi reveal yang membukanya.
-    lines.push({ ...item, delivered: units.filter(d => d.status === "DELIVERED").length, deliveries: units.map(d => {
+    lines.push({ ...item, files: files.filter(f => f.jobId === jobId).map(({ jobId: _, ...f }) => f), delivered: units.filter(d => d.status === "DELIVERED").length, deliveries: units.map(d => {
       const data = unit.parse(unseal(d.payloadEncrypted, `${key}:${d.unitIndex}`));
       return { id: d.id, unit: d.unitIndex + 1, status: d.status, type: d.deliveryType, deliveredAt: d.deliveredAt,
         maskedKey: mask(data.deliveredKey), activationEmail: data.activationEmail, activationEta: data.activationEta,
@@ -318,7 +323,13 @@ export async function purchaseForOwner(db: ShopDb, customerId: string, invoice: 
   return { ...order, lines, timeline };
 }
 
-/** Pemilik membuka miliknya selama hak bayar masih ada. Admin wajib punya shop.delivery.reveal dan alasan. */
+/** Pengiriman yang isinya ditulis admin sendiri, bukan datang dari supplier. */
+export async function isManual(db: ShopDb, deliveryId: number) {
+  const [row] = await db.select({ status: jobs.externalStatus }).from(deliveries).innerJoin(jobs, eq(jobs.id, deliveries.providerOrderId)).where(eq(deliveries.id, deliveryId));
+  return row?.status === "manual";
+}
+
+/** Pemilik membuka miliknya selama hak bayar masih ada. Untuk staf, izin dan alasannya diperiksa di rute. */
 export async function revealDelivery(db: ShopDb, actor: { id: string }, deliveryId: number, access: { reason: string } | "owner") {
   const [row] = await db.select({ d: deliveries, key: jobs.idempotencyKey, itemId: orderItems.id, order: { customerId: orders.customerId, paymentStatus: orders.paymentStatus } })
     .from(deliveries).innerJoin(jobs, eq(jobs.id, deliveries.providerOrderId)).innerJoin(orderItems, eq(orderItems.id, jobs.orderItemId))

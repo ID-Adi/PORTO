@@ -13,13 +13,20 @@ export type Actor = { id: string; email: string; role?: string | null };
 export const isAdmin = (actor: Actor) => actor.role === "admin" || (!!process.env.ADMIN_EMAIL && actor.email === process.env.ADMIN_EMAIL);
 
 /**
- * Admin tanpa baris staff memegang semua izin toko kecuali membuka isi pengiriman, yang harus diberikan eksplisit.
+ * Admin tanpa baris staff memegang semua izin toko kecuali membuka isi dari supplier, yang harus diberikan eksplisit. Isi manual: lihat canReveal.
  * Baris staff berlaku apa adanya, juga untuk akun nonadmin. Role portfolio tidak berubah.
  */
 export async function permissionsOf(db: ShopDb, actor: Actor): Promise<Permission[]> {
   const [row] = await db.select().from(shopStaff).where(eq(shopStaff.userId, actor.id));
   if (row) return permissions.filter(p => row.permissions.includes(p));
   return isAdmin(actor) ? permissions.filter(p => p !== "shop.delivery.reveal") : [];
+}
+/** Isi yang ditulis admin sendiri boleh dibuka lagi oleh admin tanpa baris staff. Isi dari supplier tetap butuh izin khusus. */
+export async function canReveal(db: ShopDb, actor: Actor, manual: boolean) {
+  const held = await permissionsOf(db, actor);
+  if (held.includes("shop.delivery.reveal")) return true;
+  if (!manual || !isAdmin(actor) || !held.includes("shop.order.review")) return false;
+  return !(await db.select({ id: shopStaff.userId }).from(shopStaff).where(eq(shopStaff.userId, actor.id))).length;
 }
 export async function requirePermission(db: ShopDb, actor: Actor, permission: Permission) {
   if (!(await permissionsOf(db, actor)).includes(permission)) throw Error("FORBIDDEN");
