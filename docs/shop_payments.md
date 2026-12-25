@@ -199,7 +199,7 @@ Mock menandatangani isi JSON asli dengan HMAC-SHA256 heksadesimal pada `X-Mock-S
 
 Adapter `backend/src/shop/billing/qiospay.ts` memakai mode My PG. Uang pembeli langsung masuk ke QRIS milik toko, dan QiosPay hanya mendeteksi pembayaran lewat aplikasi di HP toko. Tagihan dari akun yang tidak dalam mode My PG ditolak, karena uangnya akan ditampung QiosPay.
 
-Pembeli membayar nominal pesanan ditambah kode unik, paling banyak Rp999. Kode unik masuk ke total pesanan sebagai biaya pembeli setelah tagihan dibuat. Cek status memakai ID tagihan QiosPay, karena API mereka menjawab 404 untuk `order_id` berbentuk UUID. Pembatalan dan refund tidak tersedia, jadi refund dilakukan manual dari rekening toko.
+Pembeli membayar nominal pesanan ditambah kode unik, paling banyak Rp999. Kode unik masuk ke total pesanan sebagai biaya pembeli setelah tagihan dibuat. Cek status memakai ID tagihan QiosPay, karena API mereka menjawab 404 untuk `order_id` berbentuk UUID. QR digambar di halaman pembayaran toko dari `qris_content`, dan hanya bila nominal di dalamnya sama dengan tagihan. Bila tidak, pembeli memakai tautan QiosPay. Pembatalan dan refund tidak tersedia, jadi refund dilakukan manual dari rekening toko.
 
 ### Sandbox
 
@@ -219,6 +219,8 @@ Hanya untuk uji lokal dengan `SHOP_DEMO=true`. Key selain `qp_test_` membuat bac
 5. Lakukan satu pembelian kecil dengan uang sendiri. Cocokkan uang masuk, status pesanan dan potongan Saldo Aktif sebelum membukanya untuk pembeli.
 
 Pesanan yang lunas menunggu admin dan tidak membeli ke supplier. Untuk berhenti menerima pembayaran, matikan metodenya di panel admin. Tagihan yang sudah terbuka tetap diperiksa.
+
+Aplikasi penerima QRIS (misalnya GoPay Merchant) harus terpasang, login dan notifikasinya aktif di HP yang sama dengan aplikasi My PG. Status HP online saja belum cukup.
 
 Bila HP mati atau notifikasi terlewat, uang masuk ke rekening tetapi pesanan berakhir kedaluwarsa. Cocokkan mutasi rekening dengan nominal berkode unik secara rutin.
 

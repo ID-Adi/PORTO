@@ -24,7 +24,7 @@ const invoice = z.object({
   id: z.uuid(), ref_id: z.string().max(64), status: z.enum(["pending", "paid", "expired", "cancelled"]), amount, total_amount: amount,
   paid_at: z.string().nullish(),
 });
-const created = z.object({ data: invoice.extend({ mode: z.string().nullish(), channel: z.string().nullish(), unique_code: amount.max(maxUniqueCode), pay_url: z.url() }) });
+const created = z.object({ data: invoice.extend({ mode: z.string().nullish(), channel: z.string().nullish(), unique_code: amount.max(maxUniqueCode), pay_url: z.url(), qris_content: z.string().max(1000).nullish() }) });
 const detail = z.object({ data: invoice });
 const event = z.object({ event: z.enum(["invoice.paid", "invoice.expired", "invoice.cancelled"]), mode: z.string().nullish(), data: invoice });
 const statuses = { pending: "PENDING", paid: "PAID", expired: "EXPIRED", cancelled: "CANCELLED" } as const;
@@ -39,6 +39,17 @@ function credentials(mode: Mode) {
   const found = pair(mode);
   if (!found) throw Error("DISABLED");
   return found;
+}
+/** Nominal di dalam teks QRIS (tag 54), atau null bila teksnya rusak atau terpotong. */
+export function qrisAmount(text: string) {
+  let found: string | null = null;
+  for (let i = 0; i < text.length;) {
+    const [, tag, size] = /^(\d\d)(\d\d)/.exec(text.slice(i, i + 4)) ?? [];
+    if (!size || i + 4 + Number(size) > text.length) return null;
+    if (tag === "54") found = text.slice(i + 4, i + 4 + Number(size));
+    i += 4 + Number(size);
+  }
+  return found === null ? null : Number(found);
 }
 const rupiah = (value: number) => "Rp" + value.toLocaleString("id-ID");
 function signatureOf(headers: Headers) {
@@ -88,7 +99,10 @@ export class QiosPayGateway implements PaymentGateway {
       console.error("[shop] qiospay is not in My PG mode");
       throw Error("METHOD_UNAVAILABLE");
     }
-    return { externalPaymentId: made.id, paymentUrl: made.pay_url, surcharge: String(made.unique_code),
+    // QR hanya ditampilkan di toko bila nominal terkuncinya sama dengan tagihan. Teks sandbox bukan QRIS dan tidak bisa dibayar.
+    const qr = made.qris_content ?? "", shown = this.mode === "sandbox" ? qr.startsWith("QIOSPAY-SANDBOX:") : qrisAmount(qr) === made.total_amount;
+    if (!shown) console.error("[shop] qiospay QR not usable");
+    return { externalPaymentId: made.id, ...(shown && { qrCode: qr }), paymentUrl: made.pay_url, surcharge: String(made.unique_code),
       paymentInstructions: `Bayar tepat ${rupiah(made.total_amount)}, sudah termasuk kode unik ${rupiah(made.unique_code)}. Status di sini diperbarui otomatis setelah pembayaran terdeteksi.` };
   }
 

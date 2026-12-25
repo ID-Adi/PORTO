@@ -7,6 +7,7 @@ import { createInvoice, retryPayment } from "../billing/checkout.js";
 import { gateway, gatewayAvailable, liveGatewayConfigured } from "../billing/gateway.js";
 import { sweep } from "../billing/reconcile.js";
 import { billingRoutes } from "../billing/routes.js";
+import { qrisAmount } from "../billing/qiospay.js";
 import { ensureLiveMethods, seedBilling } from "../billing/seed.js";
 import { assertShopConfig } from "../config.js";
 import { seedShop } from "../seed.js";
@@ -23,6 +24,8 @@ const app = billingRoutes(db, async h => h.get("x-actor") === "buyer" ? buyer : 
 type Bill = Record<string, unknown> & { id: string; ref_id: string };
 const bills = new Map<string, Bill>();
 let change: object = {}, code = 123;
+const tag = (id: string, value: string) => id + String(value.length).padStart(2, "0") + value;
+const qr = (total: number) => tag("00", "01") + tag("01", "12") + tag("53", "360") + tag("54", String(total)) + tag("58", "ID") + tag("63", "A1B2");
 const realFetch = globalThis.fetch;
 globalThis.fetch = (async (input: string, init: RequestInit) => {
   const url = new URL(input);
@@ -30,7 +33,7 @@ globalThis.fetch = (async (input: string, init: RequestInit) => {
   assert.equal(new Headers(init.headers).get("x-api-key"), key);
   if (init.method === "POST") {
     const body = JSON.parse(init.body as string), id = randomUUID();
-    const bill = { id, ref_id: body.order_id, mode: "live", channel: "personal", status: "pending", amount: body.amount, unique_code: code, total_amount: body.amount + code, pay_url: "https://my.qiospay.com/pay/" + id, ...change };
+    const bill = { id, ref_id: body.order_id, mode: "live", channel: "personal", status: "pending", amount: body.amount, unique_code: code, total_amount: body.amount + code, pay_url: "https://my.qiospay.com/pay/" + id, qris_content: qr(body.amount + code), ...change };
     bills.set(body.order_id, bill);
     return Response.json({ data: bill }, { status: 201 });
   }
@@ -106,6 +109,20 @@ test("bills held by QiosPay, test bills and oversized codes never reach the buye
   change = {}; code = 5000;
   await assert.rejects(buy(), /MISMATCH/);
   assert.equal((await db.select().from(payments)).some(p => p.paymentUrl), false);
+});
+
+test("the shop shows the QR only when its locked amount matches the bill", async () => {
+  const p = await buy();
+  assert.equal(p.qrCode, qr(129123));
+  const view = await (await app.request("/shop/payments/" + p.id, { headers: { "x-actor": "buyer" } })).text();
+  assert.ok(view.includes(qr(129123)));
+  for (const bad of [qr(129000), qr(129123).slice(0, -3), "bukan qris", null]) {
+    change = { qris_content: bad };
+    const next = await buy();
+    assert.deepEqual([next.status, next.qrCode], ["PENDING", null]);
+    assert.ok(next.paymentUrl);
+  }
+  assert.equal(qrisAmount(tag("54", "4615.00")), 4615);
 });
 
 test("live notifications settle, and sandbox ones never do", async () => {

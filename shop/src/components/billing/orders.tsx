@@ -3,8 +3,9 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
+import { encode } from "uqr";
 import { api, NetworkFailure, label, localDate, methodName, money, remaining, type Detail, type Secret, type Summary, type Unit } from "@/lib/billing";
 import { Button } from "../ui/button";
 import { LinkedText } from "../ui/linked-text";
@@ -52,18 +53,33 @@ function Clipboard({ value, title }: { value: string; title: string }) {
   }}>{note === "Disalin" ? <Check /> : <Copy />}{note || "Salin"}</button>;
 }
 
-function Countdown({ expires, server, received }: { expires: string; server: string; received: number }) {
+/** Selalu hitam di atas putih, juga di tema gelap, supaya terbaca kamera. */
+function QrCode({ value, total }: { value: string; total: string }) {
+  const { size, path } = useMemo(() => {
+    const { data, size } = encode(value, { ecc: "M", border: 4 });
+    return { size, path: data.flatMap((row, y) => row.flatMap((dark, x) => dark ? [`M${x} ${y}h1v1h-1z`] : [])).join("") };
+  }, [value]);
+  return <figure className="my-4 text-center">
+    <svg role="img" aria-label={"Kode QRIS untuk membayar " + money(total)} viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" className="mx-auto w-full max-w-72 border border-line">
+      <rect width={size} height={size} fill="#fff" /><path d={path} fill="#000" />
+    </svg>
+    <figcaption className="mt-3 text-xs leading-relaxed text-muted">Scan dengan m-banking atau e-wallet. Bila membayar dari HP ini, simpan tangkapan layar lalu unggah dari galeri di aplikasi pembayaranmu.</figcaption>
+  </figure>;
+}
+
+/** Isi hanya tampil selama waktu bayar masih ada. */
+function Countdown({ expires, server, received, children }: { expires: string; server: string; received: number; children?: ReactNode }) {
   const [now, tick] = useState(received);
   useEffect(() => {
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
   }, []);
   const clock = remaining(expires, server, Math.max(0, now - received));
-  return <div className="my-5 border-y border-line bg-subtle p-4 text-center">
+  return <><div className="my-5 border-y border-line bg-subtle p-4 text-center">
     <p className="text-xs text-muted">Sisa waktu pembayaran</p>
     <div className="my-1 font-mono text-3xl tracking-tight">{clock}</div>
     <p className="text-xs">{clock === "00:00:00" ? "Menunggu konfirmasi gateway" : localDate(expires)}</p>
-  </div>;
+  </div>{clock !== "00:00:00" && children}</>;
 }
 
 /** Kunci diambil per unit atas permintaan pembeli. Nilainya hanya ada di memori halaman ini. */
@@ -198,13 +214,15 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
       <Row name="Total"><strong>{money(p.totalAmount)}</strong></Row>
       {waiting && <div>
         <div className="text-right"><Clipboard value={p.totalAmount} title="nominal" /></div>
-        <Countdown expires={p.expiredAt} server={data.serverTime} received={received} />
+        <Countdown expires={p.expiredAt} server={data.serverTime} received={received}>
+          {p.qrCode && !p.simulator && <QrCode value={p.qrCode} total={p.totalAmount} />}
+        </Countdown>
         {p.qrCode && p.simulator && <Image src="/payment-demo.svg" alt="QR simulasi tanpa pembayaran" width={164} height={164} className="mx-auto border border-line" />}
-        {(p.virtualAccountNumber || p.qrCode) && <div className="my-4 flex items-center justify-center gap-4">
+        {(p.virtualAccountNumber || (p.qrCode && p.simulator)) && <div className="my-4 flex items-center justify-center gap-4">
           <code>{p.virtualAccountNumber ?? p.qrCode}</code><Clipboard value={(p.virtualAccountNumber ?? p.qrCode)!} title="nomor pembayaran" />
         </div>}
         <p className="my-4 leading-relaxed text-muted">{p.paymentInstructions}</p>
-        {p.paymentUrl && <a href={p.paymentUrl} className="mb-2 flex h-11 w-full items-center justify-center bg-ink px-[15px] font-medium text-paper hover:bg-ink/85">Bayar di {new URL(p.paymentUrl).hostname.endsWith("qiospay.com") ? "QiosPay" : "DOKU"} <ExternalLink /></a>}
+        {p.paymentUrl && <a href={p.paymentUrl} className={"mb-2 flex h-11 w-full items-center justify-center px-[15px] font-medium " + (p.qrCode ? "border border-stroke hover:bg-subtle" : "bg-ink text-paper hover:bg-ink/85")}>{p.qrCode ? "Buka di" : "Bayar di"} {new URL(p.paymentUrl).hostname.endsWith("qiospay.com") ? "QiosPay" : "DOKU"} <ExternalLink /></a>}
         <Button size="full" variant={p.paymentUrl ? "outline" : "primary"} onClick={() => action("payments/" + p.id + "/check-status")}><RefreshCw />Cek status</Button>
         {p.canCancel && <Button size="full" variant="secondary" onClick={() => {
           if (window.confirm("Batalkan pesanan ini?")) void action("orders/" + data.id + "/cancel");

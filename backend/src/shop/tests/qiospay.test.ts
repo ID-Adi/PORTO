@@ -81,6 +81,7 @@ test("checkout opens the hosted page, shows the exact total, and sends no buyer 
   assert.deepEqual([(await order()).grandTotal, (await order()).customerFee], ["129123", "123"]);
   assert.match(p.paymentUrl!, /^https:\/\/my\.qiospay\.com\/pay\//);
   assert.match(p.paymentInstructions!, /Rp129\.123.*Rp123/);
+  assert.match(p.qrCode!, /^QIOSPAY-SANDBOX:/);
   assert.equal(created[0].amount, 129000);
   assert.equal(created[0].expired_menit, 60);
   assert.equal(created[0].redirect_url, "https://shop.example.org/payment/" + (await order()).invoiceNumber);
