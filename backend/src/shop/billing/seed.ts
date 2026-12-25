@@ -5,6 +5,7 @@ import type { ShopDb } from "../database.js";
 import { demoEnabled } from "../providers/index.js";
 import { dokuConfigured, dokuLiveMethods, dokuMethods } from "./doku.js";
 import { codes } from "./gateway.js";
+import { qiospayMethods } from "./qiospay.js";
 
 /** Menyiapkan baris metode live sekali. Semua bank mulai nonaktif, admin menyalakan yang sudah aktif di DOKU. */
 export async function ensureLiveMethods(db: ShopDb) {
@@ -32,6 +33,9 @@ export async function seedBilling(db: ShopDb) {
   await db.insert(gateways).values({ name: "DOKU Sandbox", code: "doku", isActive: true, isSandbox: true, priority: 10, credentialReference: "DOKU_SANDBOX_SECRET_KEY" }).onConflictDoNothing();
   const [doku] = await db.select().from(gateways).where(eq(gateways.code, "doku"));
   await db.insert(methods).values(dokuMethods.map((m, i) => ({ ...m, name: m.name + " (DOKU sandbox)", paymentGatewayId: doku.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
+  await db.insert(gateways).values({ name: "QiosPay Sandbox", code: "qiospay", isActive: true, isSandbox: true, priority: 20, credentialReference: "QIOSPAY_SANDBOX_SECRET" }).onConflictDoNothing();
+  const [qiospay] = await db.select().from(gateways).where(eq(gateways.code, "qiospay"));
+  await db.insert(methods).values(qiospayMethods.map((m, i) => ({ ...m, name: m.name + " (QiosPay sandbox)", paymentGatewayId: qiospay.id, isActive: true, sortOrder: i, expirationMinutes: 60 }))).onConflictDoNothing();
   const supplies = await db.select({ id: providerProducts.id, slug: providerProducts.externalProductId })
     .from(providerProducts).innerJoin(providers, eq(providers.id, providerProducts.providerId)).where(eq(providers.code, "demo"));
   const fixtures: [slug: string, name: string, price: string, category: string, short: string, featured?: boolean][] = [

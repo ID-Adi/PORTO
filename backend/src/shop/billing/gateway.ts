@@ -7,6 +7,7 @@ import { demoEnabled } from "../providers/index.js";
 import { guardEffect, shopConfig, type Origin } from "../config.js";
 import { DokuGateway, dokuConfigured } from "./doku.js";
 import { calculateFee } from "./money.js";
+import { QiosPayGateway, qiospayConfigured } from "./qiospay.js";
 
 export type Payment = typeof payments.$inferSelect;
 export const eventDto = z.strictObject({
@@ -26,7 +27,8 @@ export interface PaymentGateway {
   }>;
   getPaymentStatus(payment: Payment): Promise<Receipt>;
   verifyWebhook(raw: string, headers: Headers): boolean;
-  parseWebhook(raw: string, headers: Headers): Event;
+  /** null berarti pesan uji koneksi yang cukup dijawab berhasil. */
+  parseWebhook(raw: string, headers: Headers): Event | null;
   cancelPayment(payment: Payment): Promise<void>;
   refundPayment(payment: Payment, amount: string, key: string): Promise<string>;
   /** null berarti gateway memastikan refund dengan kunci ini belum pernah dibuat. */
@@ -101,8 +103,8 @@ export class MockPaymentGateway implements PaymentGateway {
 }
 
 // Register new strategies here only after validating their documented API and signature scheme.
-const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db, "sandbox"), "doku-live": db => new DokuGateway(db, "live") };
-const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: () => dokuConfigured("sandbox"), "doku-live": () => dokuConfigured("live") };
+const adapters: Record<string, (db: ShopDb) => PaymentGateway> = { mock: db => new MockPaymentGateway(db), doku: db => new DokuGateway(db, "sandbox"), "doku-live": db => new DokuGateway(db, "live"), qiospay: db => new QiosPayGateway(db) };
+const usable: Record<string, () => boolean> = { mock: demoEnabled, doku: () => dokuConfigured("sandbox"), "doku-live": () => dokuConfigured("live"), qiospay: qiospayConfigured };
 export const isLiveGateway = (code: string) => code === "doku-live";
 /** Boleh ditawarkan di checkout. Mematikan SHOP_ALLOW_PAYMENT menutup pembayaran baru, tetapi yang sudah dibuat tetap diperiksa. */
 export function gatewayAvailable(code: string, sandbox: boolean) {
@@ -114,4 +116,4 @@ export function gateway(db: ShopDb, code: string) {
   return adapters[code](db);
 }
 
-export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : code === "doku" ? "sandbox" : "live");
+export const guardGateway = (effect: "payment" | "refund", origin: Origin, code: string) => guardEffect(effect, origin, code === "mock" ? "mock" : code === "doku" || code === "qiospay" ? "sandbox" : "live");

@@ -13,6 +13,7 @@ const schema = z.object({
   PRODSELLER_API_KEY: z.string().optional(), SHOPBOT_CONNECTION_CODE: z.string().optional(),
   DOKU_SANDBOX_CLIENT_ID: z.string().optional(), DOKU_SANDBOX_SECRET_KEY: z.string().optional(),
   DOKU_CLIENT_ID: z.string().optional(), DOKU_SECRET_KEY: z.string().optional(),
+  QIOSPAY_SANDBOX_API_KEY: z.string().optional(), QIOSPAY_SANDBOX_SECRET: z.string().optional(),
   SHOP_STOREFRONT_URL: z.url({ protocol: /^https?$/ }).default("http://localhost:3001"),
 });
 export type Origin = "DEMO" | "SANDBOX" | "LIVE";
@@ -45,6 +46,9 @@ export function assertShopConfig(source: NodeJS.ProcessEnv = process.env) {
   if (demo && !/^[a-f\d]{64}$/i.test(env.SHOP_ENCRYPTION_KEY ?? "")) reject.push("SHOP_ENCRYPTION_KEY");
   if (env.SHOP_ENCRYPTION_KEY && env.SHOP_ENCRYPTION_KEY === env.SHOP_MOCK_WEBHOOK_SECRET) reject.push("SHOP_KEYS_REUSED");
   if (Boolean(env.DOKU_SANDBOX_CLIENT_ID) !== Boolean(env.DOKU_SANDBOX_SECRET_KEY)) reject.push("DOKU_SANDBOX_INCOMPLETE");
+  if (Boolean(env.QIOSPAY_SANDBOX_API_KEY) !== Boolean(env.QIOSPAY_SANDBOX_SECRET)) reject.push("QIOSPAY_SANDBOX_INCOMPLETE");
+  // Alamat API sandbox dan live sama. Key live di sini akan membuat tagihan asli.
+  if (env.QIOSPAY_SANDBOX_API_KEY && !env.QIOSPAY_SANDBOX_API_KEY.startsWith("qp_test_")) reject.push("QIOSPAY_SANDBOX_KEY_NOT_TEST");
   if (reject.length) throw Error("SHOP_CONFIG_UNSAFE:" + reject.join(","));
   return { demo };
 }

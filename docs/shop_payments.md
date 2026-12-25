@@ -195,6 +195,17 @@ Mock menandatangani isi JSON asli dengan HMAC-SHA256 heksadesimal pada `X-Mock-S
 4. Seed gateway sandbox terpisah dengan tarif dan metode yang disetujui. Uji kegagalan jaringan, callback berulang, transaksi bersamaan dan data PostgreSQL multi-koneksi. Uji pemrosesan ulang yang aman setelah restart. Rekonsiliasi semua percobaan lama meskipun metode sudah dinonaktifkan.
 5. Registrasi worker supplier nyata, pemetaan produk, kontrol margin, pemantauan, persetujuan refund dan aktivasi production merupakan pekerjaan terpisah. Jangan sekadar mematikan SHOP_DEMO untuk menerima transaksi. Saat ini kedua jalur live tertutup.
 
+## QiosPay sandbox
+
+Adapter `backend/src/shop/billing/qiospay.ts` hanya untuk uji lokal dengan `SHOP_DEMO=true`. Jalur live belum ada, dan key selain `qp_test_` membuat backend menolak menyala.
+
+1. Buat API key sandbox di menu Dokumentasi API > Sandbox. Isi `QIOSPAY_SANDBOX_API_KEY` dan `QIOSPAY_SANDBOX_SECRET` di `backend/.env`.
+2. Jalankan `pnpm --dir backend db:seed:shop`, lalu nyalakan backend dan Shop. Metode "QRIS (QiosPay sandbox)" muncul di checkout.
+3. Buat pesanan, lalu buka Simulator Tagihan di QiosPay dan pilih Lunas, Kedaluwarsa atau Batal.
+4. Klik Cek status di halaman pembayaran. Webhook tidak wajib untuk uji ini. Untuk menguji webhook, buat tunnel HTTPS ke port 4002 dan isi callback sandbox dengan `https://<tunnel>/api/shop/payments/webhooks/qiospay`.
+
+Pembeli membayar nominal pesanan ditambah kode unik. Total di Shop dan pembukuan tetap memakai nominal pesanan. Kode unik hanya tampil di petunjuk pembayaran dan halaman QiosPay. Pembatalan dan refund tidak tersedia lewat adapter ini. Sebelum jalur live dibuat, tentukan pembukuan kode unik dan pastikan tarif mode My PG.
+
 ## Verifikasi
 
 ```sh

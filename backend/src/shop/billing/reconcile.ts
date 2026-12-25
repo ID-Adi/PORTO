@@ -123,6 +123,7 @@ export async function webhook(db: ShopDb, code: string, raw: string, headers: He
     throw Error("SIGNATURE");
   }
   const e = api.parseWebhook(raw, headers);
+  if (!e) return { duplicate: false, status: "IGNORED" };
   if (Math.abs(Date.now() - e.timestamp) > 300000) throw Error("STALE");
   const { reference, externalId, amount, currency } = e;
   const [entry] = await db.insert(webhooks).values({

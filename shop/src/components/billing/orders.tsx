@@ -204,7 +204,7 @@ export function Transaction({ mode }: { mode: "payment" | "success" | "order" })
           <code>{p.virtualAccountNumber ?? p.qrCode}</code><Clipboard value={(p.virtualAccountNumber ?? p.qrCode)!} title="nomor pembayaran" />
         </div>}
         <p className="my-4 leading-relaxed text-muted">{p.paymentInstructions}</p>
-        {p.paymentUrl && <a href={p.paymentUrl} className="mb-2 flex h-11 w-full items-center justify-center bg-ink px-[15px] font-medium text-paper hover:bg-ink/85">Bayar di DOKU <ExternalLink /></a>}
+        {p.paymentUrl && <a href={p.paymentUrl} className="mb-2 flex h-11 w-full items-center justify-center bg-ink px-[15px] font-medium text-paper hover:bg-ink/85">Bayar di {new URL(p.paymentUrl).hostname.endsWith("qiospay.com") ? "QiosPay" : "DOKU"} <ExternalLink /></a>}
         <Button size="full" variant={p.paymentUrl ? "outline" : "primary"} onClick={() => action("payments/" + p.id + "/check-status")}><RefreshCw />Cek status</Button>
         {p.canCancel && <Button size="full" variant="secondary" onClick={() => {
           if (window.confirm("Batalkan pesanan ini?")) void action("orders/" + data.id + "/cancel");
