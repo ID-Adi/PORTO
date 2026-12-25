@@ -3,6 +3,8 @@ import { base } from "./shop-auth";
 export type Method = { id: number; name: string; category: string; expirationMinutes: number };
 export type Preview = { subtotal: string; discount: string; customerFee: string; totalAmount: string; quoteId: string; expiresAt: string };
 export type Summary = { id: number; invoiceNumber: string; status: string; paymentStatus: string; total: string; createdAt: string };
+export type Listed = Summary & { expiredAt: string;
+  items: { name: string; variant: string; quantity: number; delivered: number; thumbnail: string | null }[] };
 export type Unit = { id: number; unit: number; status: string; type: string; deliveredAt: string | null; maskedKey: string | null;
   activationEmail: string | null; activationEta: string | null; hasInstructions: boolean };
 export type Secret = { deliveredKey: string | null; activationEmail: string | null; activationInstructions: unknown[] };
@@ -75,4 +77,29 @@ export function remaining(expiry: string, server: string, elapsed: number) {
   const seconds = Math.max(0, Math.ceil((Date.parse(expiry) - Date.parse(server) - elapsed) / 1000));
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(n => String(n).padStart(2, "0")).join(":");
+}
+
+export const orderTabs = [
+  { id: "all", name: "Semua" }, { id: "unpaid", name: "Belum bayar" }, { id: "processing", name: "Diproses" },
+  { id: "sent", name: "Dikirim" }, { id: "completed", name: "Selesai" }, { id: "cancelled", name: "Dibatalkan" },
+] as const;
+export type OrderTab = (typeof orderTabs)[number]["id"];
+
+/** Satu kalimat tentang keadaan pesanan dan apa yang perlu dilakukan pembeli. */
+export function orderHint(order: Listed) {
+  const sum = (key: "quantity" | "delivered") => order.items.reduce((n, item) => n + item[key], 0);
+  switch (order.status) {
+    case "WAITING_PAYMENT": return "Bayar sebelum " + localDate(order.expiredAt) + ".";
+    case "UNPAID": return "Invoice sedang disiapkan.";
+    case "MANUAL_REVIEW": case "REVIEW": return order.paymentStatus === "PAID"
+      ? "Pembayaran sudah diterima. Tim PAWA sedang menyiapkan pesananmu." : "Tim PAWA sedang memeriksa pesanan ini.";
+    case "PROCESSING": return "Pembayaran sudah diterima. Pesanan sedang disiapkan.";
+    case "PARTIALLY_COMPLETED": return `${sum("delivered")} dari ${sum("quantity")} unit sudah terkirim.`;
+    case "COMPLETED": return "Semua unit sudah terkirim. Buka pesanan untuk melihat lisensi dan petunjuknya.";
+    case "EXPIRED": return "Waktu pembayaran habis sebelum pembayaran diterima.";
+    case "FAILED": return "Pembayaran tidak berhasil.";
+    case "CANCELLED": return "Pesanan ini dibatalkan.";
+    case "REFUNDED": return "Dana pesanan ini sudah dikembalikan.";
+    default: return "";
+  }
 }

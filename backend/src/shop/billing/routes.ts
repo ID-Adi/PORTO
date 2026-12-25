@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, ilike, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, ilike, inArray, or, sql } from "drizzle-orm";
 import { randomUUID } from "node:crypto";
 import { Hono, type Context, type Next } from "hono";
 import { bodyLimit } from "hono/body-limit";
@@ -16,7 +16,7 @@ import { changeVariant, detail, inventory, orderList, priceDto, queryDto, rateDt
 import { balanceDecision, balanceHistory, checkBalance, configureSupplier, liveSupplierCodes, resolveBalance, supplierCodes, supplierOverview, supplierSnapshot, syncSupplier } from "../admin/supplier.js";
 import { ProviderError } from "../providers/contract.js";
 import { shopOrigins } from "../../auth/create-auth.js";
-import { financialAudit, gateways, methods, orders, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
+import { financialAudit, gateways, methods, orderItems, orders, shopProducts, paymentHistory, payments, refunds, variants, webhooks } from "../../db/schema/shop.js";
 import { SlidingWindowRateLimiter } from "../../lib/sliding-window-rate-limit.js";
 import { ChatFeed } from "../chat.js";
 import { buyerChatRoutes, staffChatRoutes } from "../chat-routes.js";
@@ -52,6 +52,13 @@ const allowed = new Set(["LIMIT","METHOD_UNAVAILABLE","UNAVAILABLE","INVALID_VOU
   "CONFIRMATION_REQUIRED","UNIT_COUNT","ALREADY_SETTLED","PENDING_PURCHASES","STALE_BALANCE","FORMAT_UNAVAILABLE"]);
 // Alasan proteksi harga hanya untuk admin. Pembeli melihat produk sebagai tidak tersedia.
 const internal = new Set(["RATE_REQUIRED","RATE_STALE","MARGIN_BLOCKED","COST_REVIEW"]);
+// Tab pesanan pembeli. Setiap status pesanan masuk tepat satu tab.
+const orderTabs = {
+  unpaid: ["UNPAID", "WAITING_PAYMENT"], processing: ["PROCESSING", "REVIEW", "MANUAL_REVIEW"], sent: ["PARTIALLY_COMPLETED"],
+  completed: ["COMPLETED"], cancelled: ["CANCELLED", "EXPIRED", "FAILED", "REFUNDED"],
+} satisfies Record<string, (typeof orders.$inferSelect)["status"][]>;
+type OrderTab = keyof typeof orderTabs;
+const tabNames = Object.keys(orderTabs) as [OrderTab, ...OrderTab[]];
 const page = (c: Context) => paging.parse(c.req.query());
 const id = (c: Context) => numberId.parse(c.req.param("id"));
 function customerPayment(p: Payment) {
@@ -199,9 +206,24 @@ export function billingRoutes(db: ShopDb, identify: Identity, supplierTransport:
   app.post("/shop/checkout", async c => c.json(await result(await createInvoice(db, c.get("actor"), createDto.parse(await c.req.json()), undefined, supplierTransport))));
   app.get("/shop/orders", async c => {
     const { limit, offset } = page(c);
-    return c.json(await db.select({ id: orders.id, invoiceNumber: orders.invoiceNumber, createdAt: orders.createdAt,
+    const tab = z.enum(tabNames).optional().parse(c.req.query("tab"));
+    const list = await db.select({ id: orders.id, invoiceNumber: orders.invoiceNumber, createdAt: orders.createdAt, expiredAt: orders.expiredAt,
       total: orders.grandTotal, status: orders.status, paymentStatus: orders.paymentStatus })
-      .from(orders).where(eq(orders.customerId, c.get("actor").id)).orderBy(desc(orders.id)).limit(limit).offset(offset));
+      .from(orders).where(and(eq(orders.customerId, c.get("actor").id), tab && inArray(orders.status, orderTabs[tab])))
+      .orderBy(desc(orders.id)).limit(limit).offset(offset);
+    const items = list.length ? await db.select({ orderId: orderItems.orderId, name: orderItems.productName, variant: orderItems.variantName,
+      quantity: orderItems.quantity, thumbnail: shopProducts.thumbnail,
+      delivered: sql<number>`(select count(*) from shop_order_deliveries d join shop_provider_orders j on j.id = d.provider_order_id
+        where j.order_item_id = shop_order_items.id and d.status = 'DELIVERED')::int` })
+      .from(orderItems).innerJoin(variants, eq(variants.id, orderItems.productVariantId)).innerJoin(shopProducts, eq(shopProducts.id, variants.productId))
+      .where(inArray(orderItems.orderId, list.map(o => o.id))).orderBy(orderItems.id) : [];
+    return c.json(list.map(o => ({ ...o, items: items.filter(i => i.orderId === o.id).map(({ orderId: _, ...item }) => item) })));
+  });
+  app.get("/shop/order-counts", async c => {
+    const rows = await db.select({ status: orders.status, n: sql<number>`count(*)::int` }).from(orders)
+      .where(eq(orders.customerId, c.get("actor").id)).groupBy(orders.status);
+    const sum = (list: readonly string[]) => rows.filter(r => list.includes(r.status)).reduce((n, r) => n + r.n, 0);
+    return c.json({ all: rows.reduce((n, r) => n + r.n, 0), ...Object.fromEntries(tabNames.map(t => [t, sum(orderTabs[t])])) });
   });
   app.get("/shop/orders/:invoiceNumber", async c => {
     const invoice = z.string().max(64).parse(c.req.param("invoiceNumber"));

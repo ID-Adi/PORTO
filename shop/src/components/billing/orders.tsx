@@ -2,46 +2,93 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useParams, useRouter } from "next/navigation";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ArrowRight, Check, Copy, ExternalLink, RefreshCw } from "lucide-react";
 import { encode } from "uqr";
-import { api, NetworkFailure, label, localDate, methodName, money, remaining, type Detail, type Secret, type Summary, type Unit } from "@/lib/billing";
+import { api, NetworkFailure, label, localDate, methodName, money, orderHint, orderTabs, remaining, type Detail, type Listed, type OrderTab, type Secret, type Unit } from "@/lib/billing";
+import { Cover } from "../catalog/cover";
 import { Button } from "../ui/button";
 import { LinkedText } from "../ui/linked-text";
 import { input, link, panel, Row, split } from "./layout";
 
+const action = "flex h-11 items-center justify-center px-[15px] font-medium whitespace-nowrap sm:h-[38px] ";
+
+function OrderCard({ order }: { order: Listed }) {
+  const waiting = order.status === "WAITING_PAYMENT";
+  const [first, ...rest] = order.items;
+  const active = !["COMPLETED", "CANCELLED", "EXPIRED", "FAILED", "REFUNDED"].includes(order.status);
+  return <li className="border border-line bg-paper">
+    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-line px-4 py-3 sm:px-6">
+      <span className="text-[13px] text-muted">{localDate(order.createdAt)}</span>
+      <span className={"flex items-center gap-2 text-[13px] font-medium " + (active ? "" : "text-muted")}>
+        <span aria-hidden className={"size-1.5 " + (waiting ? "bg-accent" : active ? "bg-ink" : "bg-stroke")} />{label(order.status)}
+      </span>
+    </div>
+    <div className="flex items-start gap-4 px-4 py-4 sm:px-6">
+      <Cover src={first?.thumbnail ?? null} className="w-24 shrink-0 border border-line sm:w-28" />
+      <div className="min-w-0 flex-1">
+        <h2 className="text-base wrap-anywhere">{first?.name ?? "Pesanan"}</h2>
+        {first && <p className="text-muted">{first.variant} × {first.quantity}</p>}
+        {rest.length > 0 && <p className="mt-1 text-[13px] text-muted">dan {rest.length} produk lain</p>}
+      </div>
+    </div>
+    <p className="mx-4 bg-subtle p-3 text-[13px] leading-relaxed sm:mx-6">{orderHint(order)}</p>
+    <div className="flex flex-wrap items-end justify-between gap-4 px-4 py-4 sm:px-6">
+      <div><p className="text-[13px] text-muted">Total</p><strong>{money(order.total)}</strong></div>
+      <div className="flex w-full gap-2 sm:w-auto">
+        <Link className={action + "flex-1 sm:flex-none border border-stroke hover:bg-subtle"} href={"/orders/" + order.invoiceNumber}>Lihat pesanan</Link>
+        {waiting && <Link className={action + "flex-1 sm:flex-none bg-ink text-paper hover:bg-ink/85"} href={"/payment/" + order.invoiceNumber}>Bayar sekarang</Link>}
+      </div>
+    </div>
+    <p className="border-t border-line px-4 py-3 font-mono text-xs wrap-anywhere text-muted sm:px-6">{order.invoiceNumber}</p>
+  </li>;
+}
+
+const pageSize = 10;
 export function Orders() {
-  const [offset, setOffset] = useState(0);
-  const [result, setResult] = useState<{ orders?: Summary[]; error?: string; offset: number }>();
+  const query = useSearchParams();
+  const tab: OrderTab = orderTabs.find(t => t.id === query.get("tab"))?.id ?? "all";
+  const offset = Math.max(0, (Number.parseInt(query.get("page") ?? "1") || 1) - 1) * pageSize;
+  const [counts, setCounts] = useState<Record<OrderTab, number>>();
+  const [revision, refresh] = useState(0);
+  const view = [tab, offset, revision].join();
+  const [result, setResult] = useState<{ orders?: Listed[]; error?: string; view: string }>();
   useEffect(() => {
     let active = true;
-    api<Summary[]>("orders?limit=10&offset=" + offset).then(orders => {
-      if (active) setResult({ orders, offset });
-    }).catch(e => { if (active) setResult({ error: e.message, offset }); });
+    api<Listed[]>(`orders?limit=${pageSize}&offset=${offset}${tab === "all" ? "" : "&tab=" + tab}`)
+      .then(orders => { if (active) setResult({ orders, view }); })
+      .catch(e => { if (active) setResult({ error: e.message, view }); });
+    // Jumlah per tab hanya pelengkap. Daftar tetap tampil bila gagal dimuat.
+    api<Record<OrderTab, number>>("order-counts").then(n => { if (active) setCounts(n); }).catch(() => {});
     return () => { active = false; };
-  }, [offset]);
-  const rows = result?.orders;
-  if (result?.offset !== offset || !rows) return <p>{result?.error || "Memuat pesanan…"}</p>;
-  return <section className={panel}>
-    {!rows.length && <p>Belum ada pesanan di halaman ini. <Link className={link} href="/">Buka katalog</Link></p>}
-    {rows.map(order => (
-      <Link className="flex w-full flex-wrap items-center justify-between gap-3 border-b border-line py-4 hover:bg-subtle"
-        key={order.id} href={"/orders/" + order.invoiceNumber}>
-        <div className="min-w-0">
-          <p className="mb-1 font-mono text-xs wrap-anywhere">{order.invoiceNumber}</p>
-          <span className="text-muted">{localDate(order.createdAt)}</span>
-        </div>
-        <div className="flex items-center gap-4">
-          <div><strong>{money(order.total)}</strong><p className="text-xs text-muted">{label(order.status)}</p></div><ArrowRight />
-        </div>
-      </Link>
-    ))}
-    <div className="mt-4 flex justify-between">
-      <Button variant="outline" disabled={!offset} className="disabled:opacity-40" onClick={() => setOffset(offset - 10)}>Sebelumnya</Button>
-      <Button variant="outline" disabled={rows.length < 10} className="disabled:opacity-40" onClick={() => setOffset(offset + 10)}>Berikutnya</Button>
-    </div>
-  </section>;
+  }, [offset, tab, view]);
+  const current = result?.view === view ? result : undefined;
+  const rows = current?.orders;
+  const href = (id: OrderTab, page = 1) => "/orders?" + new URLSearchParams({ ...(id !== "all" && { tab: id }), ...(page > 1 && { page: String(page) }) });
+  const page = offset / pageSize + 1;
+  const more = rows?.length === pageSize && (!counts || counts[tab] > offset + pageSize);
+  return <>
+    <nav aria-label="Status pesanan" className="mb-4 flex overflow-x-auto border border-line bg-paper">
+      {orderTabs.map(({ id, name }) => <Link key={id} href={href(id)} scroll={false} aria-current={id === tab ? "page" : undefined}
+        className="h-12 flex-1 shrink-0 justify-center border-b-2 border-transparent px-4 whitespace-nowrap text-muted -outline-offset-2! hover:text-ink aria-[current]:border-accent aria-[current]:font-semibold aria-[current]:text-ink">
+        {name}{!!counts?.[id] && <span className="font-mono text-xs font-normal tabular-nums">{counts[id]}</span>}
+      </Link>)}
+    </nav>
+    {!current && <p role="status" className={panel}>Memuat pesanan…</p>}
+    {current?.error && <p role="alert" className={panel}>{current.error} <button className={link} onClick={() => refresh(n => n+1)}>Coba lagi</button></p>}
+    {rows && !rows.length && <section className={panel + " py-12 text-center sm:py-16"}>
+      <p className="mb-5 text-muted">{offset ? "Tidak ada pesanan lagi di halaman ini." : tab === "all" ? "Belum ada pesanan." : "Tidak ada pesanan dengan status ini."}</p>
+      <Link className={action + "mx-auto w-fit bg-ink text-paper hover:bg-ink/85"} href={tab === "all" && !offset ? "/" : href(offset ? tab : "all")}>
+        {offset ? "Ke halaman pertama" : tab === "all" ? "Mulai belanja" : "Lihat semua pesanan"}</Link>
+    </section>}
+    {!!rows?.length && <ul className="grid gap-4">{rows.map(order => <OrderCard key={order.id} order={order} />)}</ul>}
+    {(page > 1 || more) && !!rows?.length && <div className="mt-4 flex items-center justify-between">
+      {page > 1 ? <Link className={action + "border border-stroke hover:bg-subtle"} href={href(tab, page - 1)}>Sebelumnya</Link> : <span />}
+      <span className="text-[13px] text-muted">Halaman {page}</span>
+      {more ? <Link className={action + "border border-stroke hover:bg-subtle"} href={href(tab, page + 1)}>Berikutnya</Link> : <span />}
+    </div>}
+  </>;
 }
 
 function Clipboard({ value, title }: { value: string; title: string }) {

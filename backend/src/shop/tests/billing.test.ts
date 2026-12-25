@@ -70,6 +70,27 @@ test("IDR fee rounding and split reconcile exactly", () => {
   assert.equal(calculateFee("999999999999999999","0",{ ...rule, feeType:"PERCENTAGE", feeBearer:"MERCHANT" }).merchantFee, "15000000000000000");
 });
 
+test("order tabs cover every status, count per owner and show the products", async () => {
+  const p = await start();
+  const list = async (tab = "") => await (await call("/shop/orders" + tab)).json() as { status: string; expiredAt: string; items: { name: string; quantity: number; delivered: number }[] }[];
+  const counts = async (who = "buyer") => await (await call("/shop/order-counts", undefined, who)).json() as Record<string, number>;
+  const [row] = await list();
+  assert.equal(row.items.length, 1);
+  assert.deepEqual([row.items[0].quantity, row.items[0].delivered], [1, 0]);
+  assert.ok(row.items[0].name && row.expiredAt);
+  for (const status of schema.orderStatus.enumValues) {
+    await db.update(orders).set({ status }).where(eq(orders.id, p.orderId));
+    const { all, ...tabs } = await counts();
+    assert.equal(all, 1);
+    const [match, ...rest] = Object.keys(tabs).filter(t => tabs[t]);
+    assert.ok(match && !rest.length, status);
+    for (const t of Object.keys(tabs)) assert.equal((await list("?tab=" + t)).length, t === match ? 1 : 0, status + " " + t);
+  }
+  assert.equal((await counts("admin")).all, 0);
+  assert.equal((await call("/shop/orders?tab=lain")).status, 400);
+  assert.equal((await call("/shop/order-counts", undefined, "none")).status, 401);
+});
+
 test("authenticated checkout, replay, strict price rejection, ownership and immutable snapshots", async () => {
   const dto = input();
   assert.equal((await call("/shop/checkout", dto, "none")).status, 401);
