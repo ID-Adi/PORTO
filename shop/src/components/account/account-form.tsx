@@ -4,6 +4,7 @@ import { ArrowRight, Check, KeyRound, LogOut, Mail } from "lucide-react";
 import { Dialog } from "radix-ui";
 import { AccountError, client, type User } from "@/lib/shop-auth";
 import { Button } from "../ui/button";
+import { PasswordField } from "./password-field";
 
 type Mode = "login" | "register" | "change";
 type Props = { user: User | null; update: (user: User | null) => void };
@@ -154,15 +155,8 @@ function Credentials({ user, complete, cancel }: FormProps) {
               <input className={field} name="email" type="email" autoComplete="username" placeholder="nama@email.com"
                 required maxLength={254} value={email} onChange={e => setEmail(e.target.value)} />
             </label>}
-            <label>{changing ? "Kata sandi saat ini" : "Kata sandi"}
-              <input key={mode} className={field} name="password" type="password" required minLength={8} maxLength={128}
-                autoComplete={creating ? "new-password" : "current-password"} placeholder={creating ? "Minimal 8 karakter" : "Masukkan kata sandi"}
-                value={password} onChange={e => setPassword(e.target.value)} />
-            </label>
-            {changing && <label>Kata sandi baru
-              <input className={field} name="newPassword" type="password" autoComplete="new-password" placeholder="Minimal 8 karakter"
-                required minLength={8} maxLength={128} value={next} onChange={e => setNext(e.target.value)} />
-            </label>}
+            <PasswordField key={mode} name="password" label={changing ? "Kata sandi saat ini" : "Kata sandi"} fresh={creating} value={password} onChange={setPassword} />
+            {changing && <PasswordField name="newPassword" label="Kata sandi baru" fresh value={next} onChange={setNext} />}
           </>
         )}
         {error && <p role="alert" className="border-l-2 border-accent bg-subtle px-3 py-2 text-sm font-normal">{error}</p>}
