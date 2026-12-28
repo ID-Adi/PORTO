@@ -80,6 +80,7 @@ Implementasi memakai anggapan berikut. Konfirmasikan sebelum transaksi nyata.
 | `SHOP_MOCK_WEBHOOK_SECRET` | kosong | Wajib untuk demo, minimal 32 karakter |
 | `SHOP_ENCRYPTION_KEY` | kosong | Wajib untuk demo, 64 digit hex. Harus stabil |
 | `PRODSELLER_API_KEY` | kosong | Akses baca saldo dan katalog |
+| `ZOOMSTORE_API_KEY` | kosong | Akses baca saldo dan katalog Zoom Store |
 | `SHOP_ALLOW_SUPPLIER_READ` | `true` | `false` memblokir semua permintaan ke ProdSeller |
 | `SHOP_SCHEDULED_SYNC` | `false` | Cek harga dan stok ProdSeller berkala oleh proses API (`backend/src/shop/live.ts`) |
 | `SHOP_SYNC_INTERVAL_MINUTES` | `60` | 1 sampai 10080. Production memakai 1 |

@@ -6,6 +6,7 @@ import { shopConfig } from "../config.js";
 import { Circuit, type Options } from "./http.js";
 import { ProdSellerProvider, prodUrl } from "./prodseller.js";
 import { ShopBotReader, shopBotOrigin } from "./shopbot.js";
+import { ZoomStoreReader, zoomStoreUrl } from "./zoomstore.js";
 
 // The live credentials can only be used against each supplier's pinned origin.
 // This composition root exposes reads only. Fulfillment uses a separate mock-only registry.
@@ -15,7 +16,7 @@ type Live = {
   detailStock: boolean;
   open(secret: string, db: ShopDb, transport: typeof fetch, options: Options): SupplierReader;
 };
-export const liveCodes = ["prodseller", "shopbot"] as const;
+export const liveCodes = ["prodseller", "shopbot", "zoomstore"] as const;
 export type LiveCode = (typeof liveCodes)[number];
 export const liveSuppliers: Record<LiveCode, Live> = {
   prodseller: { name: "ProdSeller", baseUrl: prodUrl, credential: "PRODSELLER_API_KEY", circuit: new Circuit(), detailStock: true,
@@ -23,6 +24,9 @@ export const liveSuppliers: Record<LiveCode, Live> = {
   // Batas resmi 30 per menit. Sisa 5 untuk pemakaian kunci yang sama di luar toko.
   shopbot: { name: "Shop Bot", baseUrl: shopBotOrigin, credential: "SHOPBOT_CONNECTION_CODE", circuit: new Circuit(), detailStock: false,
     open: (secret, db, transport, options) => new ShopBotReader(secret, requestBudget(db, "shopbot-v1", 25, 60_000), transport, options) },
+  // Batas resmi 20 per menit.
+  zoomstore: { name: "Zoom Store", baseUrl: zoomStoreUrl, credential: "ZOOMSTORE_API_KEY", circuit: new Circuit(), detailStock: false,
+    open: (secret, db, transport, options) => new ZoomStoreReader(secret, requestBudget(db, "zoomstore-v1", 15, 60_000), transport, options) },
 };
 export const isLive = (code: string): code is LiveCode => (liveCodes as readonly string[]).includes(code);
 export const supplierConfigured = (code: string) => code === "demo" || (isLive(code) && Boolean(process.env[liveSuppliers[code].credential]?.trim()));

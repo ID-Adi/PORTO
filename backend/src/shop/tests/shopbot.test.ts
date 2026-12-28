@@ -110,7 +110,7 @@ test("Shop Bot syncs beside ProdSeller, refreshes at checkout and keeps its own 
     return Response.json(url.endsWith("/balance") ? { success: true, balance: 25 } : { success: true, products: [{ ...netflix, your_price: price, stock }, { ...netflix, id: "2" }] });
   }) as unknown as typeof fetch;
 
-  assert.deepEqual((await supplierOverview(db)).available.map(s => [s.code, s.configured]), [["prodseller", false], ["shopbot", false]]);
+  assert.deepEqual((await supplierOverview(db)).available.map(s => [s.code, s.configured]), [["prodseller", false], ["shopbot", false], ["zoomstore", false]]);
   await configureSupplier(db, "shopbot", true);
   await assert.rejects(pollSupplier(db, "shopbot", 1, transport), /DISABLED/);
   assert.deepEqual(urls, []);
@@ -143,7 +143,7 @@ test("Shop Bot syncs beside ProdSeller, refreshes at checkout and keeps its own 
   const card = overview.suppliers.find(s => s.code === "shopbot")!;
   assert.deepEqual([card.configured, card.credential, card.total], [true, "SHOPBOT_CONNECTION_CODE", 2]);
   assert.ok(!JSON.stringify(overview).includes(key));
-  assert.deepEqual(overview.available.map(s => s.code), ["prodseller"]);
+  assert.deepEqual(overview.available.map(s => s.code), ["prodseller", "zoomstore"]);
 
   await db.execute(sql`update shop_provider_budget set hits = (select jsonb_agg((extract(epoch from clock_timestamp()) * 1000)::bigint) from generate_series(1, 25)) where scope = 'shopbot-v1'`);
   await assert.rejects(supplierReader(db, "shopbot", transport).getProducts(), /HTTP_429/);
