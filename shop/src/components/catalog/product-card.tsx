@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import Link from "next/link";
 import { Bookmark, Plus, ShoppingCart } from "lucide-react";
 import { useShop } from "@/context/shop";
@@ -49,10 +50,13 @@ export function ProductCard({ product, priority = false }: { product: Card; prio
 }
 
 export const gridStyle = "grid grid-cols-2 gap-2.5 p-gutter sm:gap-3.5 md:grid-cols-3 lg:grid-cols-4 min-[1180px]:grid-cols-5";
+export const CardSkeleton = ({ ref }: { ref?: Ref<HTMLDivElement> }) => (
+  <div ref={ref} aria-hidden className="border border-line motion-safe:animate-pulse">
+    <div className="aspect-[5/3] bg-subtle" /><div className="grid gap-3 p-3.5"><div className="h-3 w-1/3 bg-subtle" /><div className="h-4 w-4/5 bg-subtle" /><div className="h-5 w-2/5 bg-subtle" /></div>
+  </div>
+);
 export const CardSkeletons = ({ count = 10 }: { count?: number }) => (
   <div role="status" aria-label="Memuat produk" className={gridStyle}>
-    {Array.from({ length: count }, (_, i) => <div key={i} aria-hidden className="border border-line motion-safe:animate-pulse">
-      <div className="aspect-[5/3] bg-subtle" /><div className="grid gap-3 p-3.5"><div className="h-3 w-1/3 bg-subtle" /><div className="h-4 w-4/5 bg-subtle" /><div className="h-5 w-2/5 bg-subtle" /></div>
-    </div>)}
+    {Array.from({ length: count }, (_, i) => <CardSkeleton key={i} />)}
   </div>
 );

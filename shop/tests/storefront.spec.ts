@@ -63,6 +63,55 @@ test("search and filters live in the URL and survive reload and back", async ({ 
   await expect(cards(page)).toHaveCount(9);
 });
 
+test("the catalog loads the next products while scrolling and keeps its place after a product page", async ({ page }) => {
+  const all = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, slug: "produk-" + (i + 1), name: "Produk " + (i + 1), short: null, thumbnail: null, category: { slug: "uji", name: "Uji" },
+    tags: [], featured: false, price: "1000", compareAt: null, available: true, stock: 5, variantCount: 1, quickVariantId: null }));
+  const seen: number[] = [];
+  let broken = false;
+  await page.route("**/api/shop/**", route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/catalog/categories")) return route.fulfill({ headers: cors, json: [{ slug: "uji", name: "Uji", icon: null, image: null, description: null, count: 60 }] });
+    if (!url.pathname.endsWith("/catalog/products")) return route.fulfill({ status: 503, headers: cors, json: {} });
+    const offset = Number(url.searchParams.get("offset")), rows = url.searchParams.get("category") ? all.slice(0, 30) : all;
+    seen.push(offset);
+    if (broken && offset) return route.fulfill({ status: 503, headers: cors, json: {} });
+    return route.fulfill({ headers: cors, json: { rows: rows.slice(offset, offset + 24), total: rows.length, next: offset + 24 < rows.length ? offset + 24 : null } });
+  });
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto("/");
+  await expect(cards(page)).toHaveCount(24);
+  expect(seen.every(o => o === 0)).toBe(true);
+
+  broken = true;
+  await cards(page).last().scrollIntoViewIfNeeded();
+  const again = page.getByRole("button", { name: "Coba lagi" });
+  await expect(again).toBeVisible();
+  const tries = seen.length;
+  await page.waitForTimeout(500);
+  expect(seen.length).toBe(tries);
+  broken = false;
+  await again.click();
+  await expect(cards(page)).toHaveCount(48);
+  await cards(page).last().scrollIntoViewIfNeeded();
+  await expect(cards(page)).toHaveCount(60);
+  expect(new Set(await cards(page).getByRole("heading").allTextContents()).size).toBe(60);
+  await expect(page.locator("section .animate-pulse")).toHaveCount(0);
+
+  await cards(page).nth(50).scrollIntoViewIfNeeded();
+  const place = await page.evaluate(() => window.scrollY);
+  await page.getByRole("link", { name: "Produk 51", exact: true }).click();
+  await expect(page).toHaveURL(/products\/produk-51$/);
+  await page.goBack();
+  await expect(cards(page)).toHaveCount(60);
+  await expect.poll(async () => Math.abs(await page.evaluate(() => window.scrollY) - place)).toBeLessThan(80);
+
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole("group", { name: "Kategori produk" }).getByRole("button", { name: "Uji" }).click();
+  await expect(cards(page)).toHaveCount(24);
+  await cards(page).last().scrollIntoViewIfNeeded();
+  await expect(cards(page)).toHaveCount(30);
+});
+
 test("product detail switches variant and quantity without leaking internals", async ({ page, request }) => {
   const html = await (await request.get("http://localhost:4002/api/shop/catalog/products/forma")).text();
   expect(html).not.toMatch(/cost|margin|supplier|provider|markup|profit/i);
