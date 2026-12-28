@@ -95,7 +95,7 @@ test("the catalog loads the next products while scrolling and keeps its place af
   await cards(page).last().scrollIntoViewIfNeeded();
   await expect(cards(page)).toHaveCount(60);
   expect(new Set(await cards(page).getByRole("heading").allTextContents()).size).toBe(60);
-  await expect(page.locator("section .animate-pulse")).toHaveCount(0);
+  await expect(page.locator('section [class*="animate-pulse"]')).toHaveCount(0);
 
   await cards(page).nth(50).scrollIntoViewIfNeeded();
   const place = await page.evaluate(() => window.scrollY);
@@ -110,6 +110,26 @@ test("the catalog loads the next products while scrolling and keeps its place af
   await expect(cards(page)).toHaveCount(24);
   await cards(page).last().scrollIntoViewIfNeeded();
   await expect(cards(page)).toHaveCount(30);
+});
+
+test("a fast scroll past the placeholder cards still loads the whole catalog", async ({ page }) => {
+  const all = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, slug: "produk-" + (i + 1), name: "Produk " + (i + 1), short: null, thumbnail: null, category: { slug: "uji", name: "Uji" },
+    tags: [], featured: false, price: "1000", compareAt: null, available: true, stock: 5, variantCount: 1, quickVariantId: null }));
+  await page.route("**/api/shop/**", async route => {
+    const url = new URL(route.request().url());
+    if (!url.pathname.endsWith("/catalog/products")) return route.fulfill({ status: 503, headers: cors, json: {} });
+    const offset = Number(url.searchParams.get("offset"));
+    if (offset) await new Promise(done => setTimeout(done, 300));
+    return route.fulfill({ headers: cors, json: { rows: all.slice(offset, offset + 24), total: all.length, next: offset + 24 < all.length ? offset + 24 : null } });
+  });
+  await page.setViewportSize({ width: 390, height: 780 });
+  await page.goto("/");
+  await expect(cards(page)).toHaveCount(24);
+  // Lompat ke dasar halaman: kartu kerangka pertama langsung berada di atas layar.
+  await expect.poll(async () => {
+    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+    return cards(page).count();
+  }, { timeout: 15000 }).toBe(120);
 });
 
 test("product detail switches variant and quantity without leaking internals", async ({ page, request }) => {

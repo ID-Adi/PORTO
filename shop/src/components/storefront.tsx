@@ -76,21 +76,21 @@ export function Storefront() {
     return () => { active = false; };
   }, [key, attempt, shop.revision]);
 
-  // Halaman berikutnya dimuat sebelum pembeli sampai di ujung daftar.
+  // Halaman berikutnya dimuat sebelum pembeli sampai di ujung daftar. Batas atas dibuat sangat jauh supaya gulir cepat yang melewati kartu kerangka tetap memuat.
   const next = !filter.saved && result?.key === key ? result.next : null;
   const stuck = failed?.key === key && failed.offset === next ? failed.text : "";
   useEffect(() => {
     const target = sentinel.current;
     if (next === null || stuck || !target) return;
     let active = true, busy = false;
-    const observer = new IntersectionObserver(async ([entry]) => {
-      if (!entry.isIntersecting || busy) return;
+    const observer = new IntersectionObserver(async entries => {
+      if (!entries.at(-1)?.isIntersecting || busy) return;
       busy = true;
       try {
         const page = await catalog.products(readFilter(new URLSearchParams(key)), next);
         if (active) setResult(now => now?.key === key && now.next === next ? { ...now, ...page, rows: [...now.rows, ...page.rows.filter(r => !now.rows.some(p => p.id === r.id))] } : now);
       } catch (e) { if (active) setFailed({ key, offset: next, text: (e as Error).message }); }
-    }, { rootMargin: "0px 0px 1000px" });
+    }, { rootMargin: "1000000px 0px 1000px" });
     observer.observe(target);
     return () => { active = false; observer.disconnect(); };
   }, [key, next, stuck]);
