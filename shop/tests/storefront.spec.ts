@@ -130,6 +130,18 @@ test("a fast scroll past the placeholder cards still loads the whole catalog", a
     await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
     return cards(page).count();
   }, { timeout: 15000 }).toBe(120);
+
+  // Dari dasar daftar, tombol panah di atas tombol chat membawa kembali ke awal lalu menghilang.
+  await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }));
+  const up = page.getByRole("button", { name: "Kembali ke atas" });
+  const box = (await up.boundingBox())!, chat = (await page.locator("button.fixed.bottom-4").boundingBox())!, link = (await page.locator("footer a").boundingBox())!;
+  expect(box.x).toBe(chat.x);
+  expect(box.y + box.height).toBeLessThan(chat.y);
+  expect(link.y + link.height).toBeLessThanOrEqual(box.y);
+  await up.click();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+  await expect(up).toHaveCount(0);
+  await expect(cards(page)).toHaveCount(120);
 });
 
 test("product detail switches variant and quantity without leaking internals", async ({ page, request }) => {

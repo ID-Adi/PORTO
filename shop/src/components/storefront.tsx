@@ -7,6 +7,7 @@ import { useShop } from "@/context/shop";
 import { catalog, readFilter, writeFilter, type Card, type Category, type Filter } from "@/lib/catalog";
 import { CatalogFilters } from "./catalog/catalog-filters";
 import { CardSkeleton, CardSkeletons, gridStyle, ProductCard } from "./catalog/product-card";
+import { ScrollTop } from "./catalog/scroll-top";
 import { SearchHero } from "./catalog/search-hero";
 import { ShopShell } from "./shop-shell";
 import { Button } from "./ui/button";
@@ -122,6 +123,7 @@ export function Storefront() {
         {stuck && <div role="alert" className="flex flex-col items-center gap-3 px-gutter pb-8 text-center"><p>{stuck}</p>
           <Button variant="outline" onClick={() => setFailed(undefined)}>Coba lagi</Button></div>}
       </>}
+      <ScrollTop />
     </ShopShell>
   );
 }
