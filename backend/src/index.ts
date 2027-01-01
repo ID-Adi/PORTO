@@ -20,6 +20,7 @@ import { canvasAgentStreamRoute } from "./routes/canvas-agent-stream.js";
 import { mcpRoute } from "./routes/mcp.js";
 import { publicDataRoute } from "./routes/public-data.js";
 import { toolsConvertRoute } from "./routes/tools-convert.js";
+import { createLinkDownloadRoutes } from "./routes/tools-link-download.js";
 import { uploadRoute } from "./routes/upload.js";
 import { createTRPCContext } from "./trpc/init.js";
 import { appRouter } from "./trpc/routers/_app.js";
@@ -79,6 +80,7 @@ app.route("/api/canvas-agent", canvasAgentStreamRoute);
 app.route("/api/mcp", mcpRoute);
 app.route("/api/public", publicDataRoute);
 app.route("/api/tools/convert-image", toolsConvertRoute);
+app.route("/api/tools/link-download", createLinkDownloadRoutes(async headers => (await auth.api.getSession({ headers }))?.user ?? null));
 app.route("/api/upload", uploadRoute);
 
 app.use(

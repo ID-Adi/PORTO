@@ -2,6 +2,13 @@ FROM node:22-alpine
 
 RUN corepack enable && corepack prepare pnpm@10.0.0 --activate
 
+# Link Downloader di /tools: yt-dlp mengambil video, ffmpeg menggabungkan dan mengubah ke MP3.
+# yt-dlp-ejs memuat skrip yang dibutuhkan YouTube. Versi dicetak supaya terlihat di log build.
+RUN apk add --no-cache yt-dlp yt-dlp-ejs ffmpeg \
+  && echo "yt-dlp $(yt-dlp --version)" \
+  && apk list --installed yt-dlp-ejs \
+  && ffmpeg -version | head -n 1
+
 WORKDIR /app
 RUN chown node:node /app
 
